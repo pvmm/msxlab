@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>WebMSX Host</title>
+    <style>
+      html,
+      body {
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100vw !important;
+        height: 100vh !important;
+        overflow: hidden !important;
+        background: #050608 !important;
+      }
+      #wmsx,
+      #wmsx-screen,
+      #wmsx-screen-fs {
+        position: fixed !important;
+        inset: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #050608 !important;
+        overflow: hidden !important;
+        outline: none !important;
+        box-shadow: none !important;
+      }
+      #wmsx-screen-fs-center {
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 29px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+      }
+      body.hide-wmsx-bar #wmsx-screen-fs-center {
+        bottom: 0 !important;
+      }
+      #wmsx-screen-canvas-outer {
+        position: relative !important;
+        width: 100% !important;
+        height: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        transform: none !important;
+        margin: 0 !important;
+      }
+      #wmsx-screen-canvas {
+        display: block !important;
+        width: 100% !important;
+        height: 100% !important;
+        max-width: 100% !important;
+        max-height: 100% !important;
+        object-fit: contain !important;
+        image-rendering: pixelated !important;
+        outline: none !important;
+      }
+      /* Native WebMSX control bar positioned neatly at bottom when enabled */
+      #wmsx-bar {
+        position: fixed !important;
+        left: 0 !important;
+        right: 0 !important;
+        bottom: 0 !important;
+        z-index: 20 !important;
+        margin: 0 auto !important;
+      }
+      body.hide-wmsx-bar #wmsx-bar {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body class="hide-wmsx-bar">
+    <div id="wmsx">
+      <div id="wmsx-screen" tabindex="0"></div>
+    </div>
+
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var machine = params.get('machine') || 'MSX1';
+        var crt = params.get('crt') === '1' ? 4 : 0;
+        var muted = params.get('muted') === '1';
+        var showBar = params.get('bar') === '1';
+
+        if (showBar) {
+          document.body.classList.remove('hide-wmsx-bar');
+        }
+
+        // Pre-configure WebMSX 6.0 before loading wmsx.js
+        window.WMSX = {
+          MACHINE: machine,
+          AUTO_START: true,
+          AUTO_POWER_ON_DELAY: 100,
+          FAST_BOOT: 1,
+          SCREEN_ELEMENT_ID: 'wmsx-screen',
+          SCREEN_CONTROL_BAR: showBar ? 1 : 0,
+          SCREEN_CRT_SCANLINES: crt,
+          SCREEN_FULLSCREEN_MODE: 2, // Full Windowed inside our iframe container
+          SCREEN_RESIZE_DISABLED: false,
+          SCREEN_DEFAULT_ASPECT: 1.14,
+          SCREEN_FILTER_MODE: 0,
+          VOL: muted ? 0 : 0.85,
+          PRESETS: '',
+          CARTRIDGE1_URL: '',
+          CARTRIDGE2_URL: '',
+          DISKA_URL: '',
+          DISKB_URL: '',
+          TAPE_URL: '',
+          BASIC_ENTER: '',
+          BASIC_TYPE: '',
+          MEDIA_CHANGE_DISABLED: false,
+          SHOW_OSD_TIPS: false,
+        };
+
+        var mutedState = muted;
+        var pausedState = false;
+        var speedFast = false;
+
+        function getRoom() {
+          return window.WMSX && window.WMSX.room ? window.WMSX.room : null;
+        }
+
+        function getMachineControls() {
+          var room = getRoom();
+          return room && room.machineControls ? room.machineControls : null;
+        }
+
+        function getControlsEnum() {
+          return window.wmsx && window.wmsx.MachineControls ? window.wmsx.MachineControls : null;
+        }
+
+        function sendTypeString(text) {
+          var room = getRoom();
+          if (!room) return false;
+          var normalized = String(text || '').replace(/\r\n/g, '\n').replace(/\n/g, '\r');
+          var mc = getMachineControls();
+          var C = getControlsEnum();
+          if (mc && C && C.TYPE_STRING) {
+            mc.processControlState(C.TYPE_STRING, true, false, normalized);
+            return true;
+          }
+          if (room.machine && room.machine.getBIOSSocket) {
+            var bios = room.machine.getBIOSSocket();
+            if (bios && bios.keyboardExtensionTypeString) {
+              bios.keyboardExtensionTypeString(normalized);
+              return true;
+            }
+          }
+          if (room.keyboard && room.keyboard.typeString) {
+            room.keyboard.typeString(normalized);
+            return true;
+          }
+          return false;
+        }
+
+        function setFastSpeed(enabled) {
+          var mc = getMachineControls();
+          var C = getControlsEnum();
+          if (!mc || !C) return;
+          speedFast = Boolean(enabled);
+          if (speedFast) {
+            mc.processControlState(C.FAST_SPEED, true);
+          } else {
+            mc.processControlState(C.FAST_SPEED, false);
+            mc.processControlState(C.NORMAL_SPEED, true);
+          }
+        }
+
+        function powerReset() {
+          var mc = getMachineControls();
+          var C = getControlsEnum();
+          if (mc && C && C.POWER) {
+            mc.processControlState(C.POWER, true, true);
+            return;
+          }
+          var room = getRoom();
+          if (room && room.machine && typeof room.machine.reset === 'function') {
+            room.machine.reset();
+          }
+        }
+
+        function applyMuted(m) {
+          var room = getRoom();
+          mutedState = Boolean(m);
+          if (room && room.speaker) {
+            if (mutedState && room.speaker.mute) room.speaker.mute();
+            else if (!mutedState && room.speaker.unMute) room.speaker.unMute();
+          }
+        }
+
+        // Notify parent once WebMSX has booted
+        var notifiedReady = false;
+        var readyCheck = setInterval(function () {
+          var room = getRoom();
+          if (room && room.machine && room.machine.powerIsOn) {
+            if (!notifiedReady) {
+              notifiedReady = true;
+              clearInterval(readyCheck);
+              if (mutedState) applyMuted(true);
+              window.dispatchEvent(new Event('resize'));
+              try {
+                window.parent.postMessage({ type: 'wmsx-ready', machine: machine }, '*');
+              } catch (e) {}
+            }
+          }
+        }, 120);
+
+        // Expose synchronous bridge for same-origin parent workbench
+        window.MSXLAB_BRIDGE = {
+          isReady: function () {
+            var room = getRoom();
+            return Boolean(room && room.machine && room.machine.powerIsOn);
+          },
+          getMachine: function () {
+            return machine;
+          },
+          focus: function () {
+            var el = document.getElementById('wmsx-screen');
+            var canvas = el ? el.querySelector('canvas') : null;
+            if (canvas) canvas.focus();
+            else if (el) el.focus();
+            window.focus();
+          },
+          typeText: function (text) {
+            return sendTypeString(text);
+          },
+          runBasic: function (source, clearFirst) {
+            var room = getRoom();
+            if (!room) return false;
+            var lines = String(source || '')
+              .replace(/\r\n/g, '\n')
+              .split('\n')
+              .map(function (l) {
+                return l.trim();
+              })
+              .filter(function (l) {
+                return l.length > 0;
+              });
+            var payload = (clearFirst !== false ? '\rNEW\r' : '\r') + lines.join('\r') + '\rRUN\r';
+            var wasFast = speedFast;
+            if (!wasFast) setFastSpeed(true);
+            var ok = sendTypeString(payload);
+            var estMs = Math.max(450, Math.min(4500, payload.length * 4));
+            if (!wasFast) {
+              setTimeout(function () {
+                setFastSpeed(false);
+              }, estMs);
+            }
+            return ok;
+          },
+          loadRom: function (bytes, filename) {
+            var room = getRoom();
+            if (!room || !room.fileLoader || !window.wmsx || !window.wmsx.FileLoader) return false;
+            var data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+            room.fileLoader.loadFromContent(filename || 'program.rom', data, window.wmsx.FileLoader.OPEN_TYPE.ROM);
+            return true;
+          },
+          loadMedia: function (bytes, filename) {
+            var room = getRoom();
+            if (!room || !room.fileLoader || !window.wmsx || !window.wmsx.FileLoader) return false;
+            var data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+            room.fileLoader.loadFromContent(filename || 'media.bin', data, window.wmsx.FileLoader.OPEN_TYPE.AUTO);
+            return true;
+          },
+          reset: function () {
+            powerReset();
+          },
+          togglePause: function () {
+            var mc = getMachineControls();
+            var C = getControlsEnum();
+            if (!mc || !C) return pausedState;
+            pausedState = !pausedState;
+            mc.processControlState(C.PAUSE, true);
+            return pausedState;
+          },
+          setMuted: function (m) {
+            applyMuted(m);
+            return mutedState;
+          },
+          setSpeed: function (preset) {
+            setFastSpeed(preset === 'max' || preset === '4x');
+          },
+          setControlBar: function (visible) {
+            if (visible) document.body.classList.remove('hide-wmsx-bar');
+            else document.body.classList.add('hide-wmsx-bar');
+            window.dispatchEvent(new Event('resize'));
+          },
+          triggerResize: function () {
+            window.dispatchEvent(new Event('resize'));
+          },
+          getScreenshotDataUrl: function () {
+            var canvas = document.querySelector('#wmsx-screen canvas');
+            if (!canvas) return null;
+            try {
+              return canvas.toDataURL('image/png');
+            } catch (e) {
+              return null;
+            }
+          },
+        };
+      })();
+    </script>
+    <script src="wmsx.js"></script>
+  </body>
+</html>
