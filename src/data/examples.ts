@@ -1503,30 +1503,61 @@ static void draw_scene(void) {
 }
 
 /*
- * Fast zero-multiply scroll table builder.
+ * Fast zero-multiply Z80 assembly scroll table builder (~4.6 ms for 116 lines,
+ * easily fitting inside the ~7.9 ms NTSC VBLANK + sky window).
  * Walks bottom-to-top using precomputed quadratic weight deltas (0..3)
  * and encodes signed horizontal shift dx into V9958 R#26/R#27.
+ * Must be called with interrupts disabled (after prepare_raster_frame()).
  */
-static void compute_scroll_tables(int16_t curve) {
-    int16_t acc = 0;
-    int16_t c2 = (int16_t)(curve + curve);
-    int16_t c3 = (int16_t)(c2 + curve);
-    uint8_t *dst = &road_regs[(ROAD_LINES - 1) * 2 + 1];
-    uint8_t i = ROAD_LINES;
-
-    while (i--) {
-        uint8_t w = curve_dw[i];
-        int8_t dx;
-        uint8_t r27;
-        if (w == 1) acc += curve;
-        else if (w == 2) acc += c2;
-        else if (w == 3) acc += c3;
-
-        dx = (int8_t)(acc >> 7);
-        r27 = (uint8_t)(dx & 7);
-        *dst-- = r27;
-        *dst-- = (uint8_t)(((int8_t)(r27 - dx) >> 3) & 0x3F);
-    }
+static void compute_scroll_tables(int16_t curve) __naked {
+#pragma save
+#pragma disable_warning 85
+    (void)curve;
+#pragma restore
+__asm
+    ; __sdcccall(1): HL = curve (signed 16-bit in -56..+56)
+    ld   b, h                   ; BC = curve
+    ld   c, l
+    ld   hl, #0                 ; HL = acc = 0
+    exx
+    ld   hl, #(_curve_dw + 115) ; alt HL = &curve_dw[115] (walks backward)
+    ld   de, #(_road_regs + 231); alt DE = &road_regs[2*115 + 1] (walks backward)
+    ld   b, #116                ; alt B  = 116 road scanlines
+90100$:
+    ld   a, (hl)                ;  7T: wdiff (0..3)
+    dec  hl                     ;  6T
+    exx                         ;  4T -> main bank: HL=acc, BC=curve
+    or   a                      ;  4T
+    jr   z, 90102$              ;  7/12T
+    add  hl, bc                 ; 11T (w >= 1)
+    dec  a                      ;  4T
+    jr   z, 90102$              ;  7/12T
+    add  hl, bc                 ; 11T (w >= 2)
+    dec  a                      ;  4T
+    jr   z, 90102$              ;  7/12T
+    add  hl, bc                 ; 11T (w == 3)
+90102$:
+    ; Signed 16-bit dx = acc >> 7 (always fits in signed 8-bit -56..+55)
+    ld   a, l                   ;  4T
+    add  a, a                   ;  4T -> carry = bit 7 of L
+    ld   a, h                   ;  4T
+    rla                         ;  4T -> A = dx
+    exx                         ;  4T -> alt bank
+    ld   c, a                   ;  4T -> alt C = dx
+    and  #0x07                  ;  7T -> A = r27 (0..7)
+    ld   (de), a                ;  7T -> road_regs[2*i + 1] = r27
+    dec  de                     ;  6T
+    sub  c                      ;  4T -> A = r27 - dx (exact multiple of 8)
+    rrca                        ;  4T
+    rrca                        ;  4T
+    rrca                        ;  4T
+    and  #0x1F                  ;  7T -> A = r26 mod 32 (single-page SCREEN 5)
+    ld   (de), a                ;  7T -> road_regs[2*i] = r26
+    dec  de                     ;  6T
+    djnz 90100$                 ; 13T
+    exx                         ; restore main bank before returning
+    ret
+__endasm;
 }
 
 static void init_car_sprite(void) {
@@ -1768,7 +1799,7 @@ void main(void) {
 
     draw_scene();
     init_car_sprite();
-    compute_scroll_tables(0);
+    /* road_regs[] starts all zeros (straight road) in crt0.s _DATA */
 
     /* Sync once to VBLANK before entering the steady-state 1-frame loop */
     msx_wait_vblank();
