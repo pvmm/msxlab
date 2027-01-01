@@ -32,6 +32,28 @@
 #define STICK_LEFT      7
 #define STICK_UP_LEFT   8
 
+/* Sprite size & attribute flags */
+#define SPRITE_8X8          0x00
+#define SPRITE_8X8_MAG      0x01
+#define SPRITE_16X16        0x02
+#define SPRITE_16X16_MAG    0x03
+#define SPRITE_END_Y        0xD0
+#define SPRITE_HIDE_Y       0xD1
+#define SPRITE_EC           0x80  /* Early clock: shift sprite left 32 px */
+
+/* Default MSX1 VRAM table addresses (SCREEN 1 & SCREEN 2) */
+#define VRAM_T32_PATTERN    0x0000
+#define VRAM_T32_NAMETABLE  0x1800
+#define VRAM_T32_SPR_ATTR   0x1B00
+#define VRAM_T32_COLOR      0x2000
+#define VRAM_T32_SPR_PAT    0x3800
+
+#define VRAM_GRP_PATTERN    0x0000
+#define VRAM_GRP_NAMETABLE  0x1800
+#define VRAM_GRP_SPR_ATTR   0x1B00
+#define VRAM_GRP_COLOR      0x2000
+#define VRAM_GRP_SPR_PAT    0x3800
+
 /* Screen & text */
 void msx_chgmod(uint8_t mode);
 void msx_color(uint8_t fg, uint8_t bg, uint8_t bd);
@@ -63,5 +85,21 @@ uint8_t msx_rdvrm(uint16_t addr);
 void msx_filvrm(uint16_t addr, uint16_t len, uint8_t val);
 void msx_ldirvm(uint16_t vram_dst, const void *src, uint16_t len);
 void msx_wrtvdp(uint8_t reg, uint8_t val);
+
+/* Sprites (TMS9918A hardware planes 0-31) */
+void msx_sprite_clear(void);
+void msx_sprite_mode(uint8_t mode);
+void msx_sprite_pattern(uint8_t id, const uint8_t *data);
+void msx_sprite_put(uint8_t plane, uint8_t x, uint8_t y, uint8_t pattern, uint8_t color);
+void msx_sprite_hide(uint8_t plane);
+uint8_t msx_sprite_collision(void);
+
+/* Tile / character pattern redefinition */
+uint16_t msx_pattern_base(void);
+void msx_tile_pattern(uint8_t ch, const uint8_t *data);
+void msx_tile_patterns(uint8_t first_ch, uint16_t count, const uint8_t *data);
+void msx_tile_pattern_bank(uint8_t bank, uint8_t ch, const uint8_t *data);
+void msx_tile_color_group(uint8_t group, uint8_t fg, uint8_t bg);
+void msx_tile_color_bank(uint8_t bank, uint8_t ch, const uint8_t *colors);
 
 #endif

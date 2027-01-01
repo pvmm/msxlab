@@ -307,3 +307,238 @@ _msx_wrtvdp::
     call 0x0047
     pop ix
     ret
+
+; --- Sprites (TMS9918A hardware planes 0-31) ---
+
+_msx_sprite_clear::
+    push ix
+    call 0x0069         ; CLRSPR
+    pop ix
+    ret
+
+_msx_sprite_mode::
+    ; A = mode (bits 0-1: 0=8x8, 1=8x8 mag, 2=16x16, 3=16x16 mag)
+    and #0x03
+    ld b, a
+    ld a, (0xF3E0)      ; RG1SAV
+    and #0xFC
+    or b
+    ld b, a
+    ld c, #1            ; VDP R#1
+    push ix
+    call 0x0047         ; WRTVDP (updates RG1SAV)
+    pop ix
+    ret
+
+_msx_sprite_pattern::
+    ; A = pattern id, DE = RAM/ROM src (8 bytes for 8x8, 32 bytes for 16x16)
+    push de
+    push ix
+    call 0x0084         ; CALPAT: A = id -> HL = VRAM dst
+    pop ix
+    pop de              ; DE = src
+    ex de, hl           ; HL = src, DE = VRAM dst
+    ld bc, #8
+    ld a, (0xF3E0)      ; RG1SAV bit 1 = 16x16 sprite mode
+    and #0x02
+    jr z, msx_sp_copy
+    ld c, #32
+msx_sp_copy:
+    push ix
+    call 0x005C         ; LDIRVM: HL=src, DE=VRAM dst, BC=len
+    pop ix
+    ret
+
+_msx_sprite_put::
+    ; A = plane, L = x, (sp+2) = y, (sp+3) = pattern, (sp+4) = color
+    push ix
+    ld ix, #0
+    add ix, sp          ; IX+2=ret, IX+4=y, IX+5=pattern, IX+6=color
+    ld d, l             ; save x in D
+    push de
+    call 0x0087         ; CALATR: A = plane -> HL = SAT VRAM addr
+    pop de              ; D = x
+    ld a, 4(ix)         ; y
+    dec a               ; TMS9918A displays sprites at Y+1
+    cp #0xD0            ; avoid accidental 0xD0 list terminator
+    jr nz, msx_sp_y_ok
+    inc a               ; 0xD0 -> 0xD1
+msx_sp_y_ok:
+    ld e, a             ; E = y_hw, D = x
+    ld a, 5(ix)         ; pattern
+    ld c, a
+    ld a, (0xF3E0)      ; RG1SAV bit 1 = 16x16 sprite mode
+    and #0x02
+    ld a, c
+    jr z, msx_sp_pat_ok
+    add a, a            ; 16x16 SAT uses pattern index * 4
+    add a, a
+msx_sp_pat_ok:
+    ld c, a             ; C = pat_hw
+    ld b, 6(ix)         ; B = color (may include SPRITE_EC bit 7)
+    push bc             ; [pat_hw, color]
+    push de             ; [y_hw, x] -> SP = [y_hw, x, pat_hw, color]
+    ex de, hl           ; DE = SAT VRAM addr
+    ld hl, #0
+    add hl, sp          ; HL = stack buffer
+    ld bc, #4
+    call 0x005C         ; LDIRVM
+    pop hl              ; discard DE
+    pop hl              ; discard BC
+    pop ix
+    pop hl              ; return address
+    inc sp              ; callee cleanup: y
+    inc sp              ; callee cleanup: pattern
+    inc sp              ; callee cleanup: color
+    jp (hl)
+
+_msx_sprite_hide::
+    ; A = plane (writes 0xD1 to Y so higher planes remain visible)
+    push ix
+    call 0x0087         ; CALATR: A = plane -> HL = SAT VRAM addr
+    ld a, #0xD1
+    call 0x004D         ; WRTVRM
+    pop ix
+    ret
+
+_msx_sprite_collision::
+    ld a, (0xF3E7)      ; STATFL (VDP S#0 mirror)
+    and #0x20           ; bit 5 = sprite coincidence
+    ret z
+    ld a, #1
+    ret
+
+; --- Tile / Character Pattern Redefinition ---
+
+_msx_pattern_base::
+    ld hl, (0xF924)     ; CGPBAS
+    ret
+
+_msx_tile_pattern::
+    ; A = ch, DE = 8-byte pattern pointer
+    ld l, a
+    ld h, #0
+    add hl, hl
+    add hl, hl
+    add hl, hl          ; HL = ch * 8
+    ld bc, (0xF924)     ; CGPBAS
+    add hl, bc          ; HL = VRAM dst
+    ex de, hl           ; HL = src, DE = VRAM dst
+    ld bc, #8
+    push ix
+    call 0x005C         ; LDIRVM
+    pop ix
+    ret
+
+_msx_tile_patterns::
+    ; A = first_ch, DE = count, (sp+2..3) = data pointer
+    ld l, a
+    ld h, #0
+    add hl, hl
+    add hl, hl
+    add hl, hl          ; HL = first_ch * 8
+    ld bc, (0xF924)     ; CGPBAS
+    add hl, bc          ; HL = VRAM dst
+    ex de, hl           ; DE = VRAM dst, HL = count
+    add hl, hl
+    add hl, hl
+    add hl, hl          ; HL = count * 8
+    ld b, h
+    ld c, l             ; BC = byte count
+    push ix
+    ld ix, #0
+    add ix, sp          ; IX+4=data_lo, IX+5=data_hi
+    ld a, b
+    or c
+    jr z, msx_tp_done
+    ld l, 4(ix)
+    ld h, 5(ix)         ; HL = src
+    call 0x005C         ; LDIRVM
+msx_tp_done:
+    pop ix
+    pop hl              ; return address
+    inc sp              ; callee cleanup: data (2 bytes)
+    inc sp
+    jp (hl)
+
+_msx_tile_pattern_bank::
+    ; A = bank (0-2 or 0xFF for all 3), L = ch, (sp+2..3) = data
+    ld bc, (0xF924)     ; CGPBAS
+    jr msx_write_bank_8
+
+_msx_tile_color_bank::
+    ; A = bank (0-2 or 0xFF for all 3), L = ch, (sp+2..3) = colors
+    ld bc, (0xF3C9)     ; GRPCOL
+msx_write_bank_8:
+    push ix
+    ld ix, #0
+    add ix, sp          ; IX+4=src_lo, IX+5=src_hi
+    ld h, #0
+    add hl, hl
+    add hl, hl
+    add hl, hl          ; HL = ch * 8
+    add hl, bc          ; HL = base + ch * 8
+    ex de, hl           ; DE = bank 0 VRAM dst
+    cp #0xFF
+    jr z, msx_wb8_all
+    and #0x03
+    rlca
+    rlca
+    rlca                ; bank * 8 added to D (+bank * 0x0800)
+    add a, d
+    ld d, a
+    ld l, 4(ix)
+    ld h, 5(ix)
+    ld bc, #8
+    push ix
+    call 0x005C         ; LDIRVM
+    pop ix
+    jr msx_wb8_done
+msx_wb8_all:
+    ld b, #3
+msx_wb8_loop:
+    push bc
+    push de
+    ld l, 4(ix)
+    ld h, 5(ix)
+    ld bc, #8
+    push ix
+    call 0x005C         ; LDIRVM
+    pop ix
+    pop de
+    ld a, d
+    add a, #0x08
+    ld d, a
+    pop bc
+    djnz msx_wb8_loop
+msx_wb8_done:
+    pop ix
+    pop hl              ; return address
+    inc sp              ; callee cleanup: data (2 bytes)
+    inc sp
+    jp (hl)
+
+_msx_tile_color_group::
+    ; A = group (0-31, ch >> 3), L = fg, (sp+2) = bg (1 byte)
+    ld e, a
+    ld a, l
+    and #0x0F
+    rlca
+    rlca
+    rlca
+    rlca
+    ld b, a             ; B = fg << 4
+    ld hl, #2
+    add hl, sp
+    ld a, (hl)
+    and #0x0F
+    or b                ; A = (fg << 4) | bg
+    ld hl, (0xF3BF)     ; T32COL
+    ld d, #0
+    add hl, de          ; HL = T32COL + group
+    push ix
+    call 0x004D         ; WRTVRM
+    pop ix
+    pop hl              ; return address
+    inc sp              ; callee cleanup: bg (1 byte)
+    jp (hl)

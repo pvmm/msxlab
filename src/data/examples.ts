@@ -825,4 +825,28 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     snippet: 'while (1) {\n    msx_wait_vblank();\n}',
     mode: 'c',
   },
+  {
+    name: 'msx_sprite_mode / msx_sprite_pattern',
+    syntax: 'msx_sprite_mode(mode); msx_sprite_pattern(id, data);',
+    category: 'C (msx.h)',
+    description: 'Selects 8×8 or 16×16 sprites (optionally magnified) and uploads 8 or 32 pattern bytes to VRAM.',
+    snippet: 'msx_sprite_clear();\nmsx_sprite_mode(SPRITE_8X8);\nmsx_sprite_pattern(0, ship_pat);',
+    mode: 'c',
+  },
+  {
+    name: 'msx_sprite_put / msx_sprite_hide',
+    syntax: 'msx_sprite_put(plane, x, y, pat, color);',
+    category: 'C (msx.h)',
+    description: 'Places a hardware sprite on plane 0–31 (automatically scales pattern index for 16×16 mode). Use msx_sprite_collision() to read VDP collision flag.',
+    snippet: 'msx_sprite_put(0, x, y, 0, MSX_WHITE);',
+    mode: 'c',
+  },
+  {
+    name: 'msx_tile_pattern / msx_tile_color_group',
+    syntax: 'msx_tile_pattern(ch, data); msx_tile_color_group(group, fg, bg);',
+    category: 'C (msx.h)',
+    description: 'Redefines an 8×8 character/tile bitmap (8 bytes) in active VRAM and sets its SCREEN 1 color group (group = ch >> 3). Use *_bank() for SCREEN 2 thirds.',
+    snippet: 'msx_tile_pattern(128, tile_gfx);\nmsx_tile_color_group(128 >> 3, MSX_LIGHT_YELLOW, MSX_DARK_BLUE);',
+    mode: 'c',
+  },
 ];

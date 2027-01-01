@@ -62,10 +62,30 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 - `uint8_t msx_snsmat(uint8_t row)` — Read raw keyboard matrix row.
 - `void msx_kilbuf(void)` — Clear the BIOS keyboard buffer.
 
+### Sprites (TMS9918A Hardware Planes 0–31)
+
+- `void msx_sprite_clear(void)` — Clear all 32 hardware sprite planes and patterns (BIOS `CLRSPR`).
+- `void msx_sprite_mode(uint8_t mode)` — Set sprite size and magnification (`SPRITE_8X8`, `SPRITE_8X8_MAG`, `SPRITE_16X16`, `SPRITE_16X16_MAG`).
+- `void msx_sprite_pattern(uint8_t id, const uint8_t *data)` — Upload an 8-byte (8×8) or 32-byte (16×16) sprite bitmap via BIOS `CALPAT`.
+- `void msx_sprite_put(uint8_t plane, uint8_t x, uint8_t y, uint8_t pattern, uint8_t color)` — Position and color sprite `plane` (`0`–`31`). In 16×16 mode, `pattern` is automatically multiplied by 4 to match `msx_sprite_pattern()` and MSX BASIC `PUT SPRITE`. OR `SPRITE_EC` into `color` to shift left by 32 pixels; `Y = 0xD0` is nudged to `0xD1` so higher planes are never hidden accidentally.
+- `void msx_sprite_hide(uint8_t plane)` — Move a single sprite plane off-screen (`Y = 0xD1`) without hiding higher planes.
+- `uint8_t msx_sprite_collision(void)` — Return `1` if the VDP detected a hardware sprite collision (`STATFL` bit 5), `0` otherwise.
+
+### Tile / Character Pattern Redefinition
+
+- `uint16_t msx_pattern_base(void)` — Return the active Pattern Generator Table VRAM base address (`CGPBAS`).
+- `void msx_tile_pattern(uint8_t ch, const uint8_t *data)` — Redefine one 8×8 character/tile pattern (8 bytes) at `CGPBAS + ch * 8`.
+- `void msx_tile_patterns(uint8_t first_ch, uint16_t count, const uint8_t *data)` — Batch-upload `count` consecutive 8×8 tile patterns (`count * 8` bytes).
+- `void msx_tile_pattern_bank(uint8_t bank, uint8_t ch, const uint8_t *data)` — Redefine a tile pattern in SCREEN 2 third `bank` (`0`, `1`, `2`), or pass `0xFF` to update all 3 banks at once.
+- `void msx_tile_color_group(uint8_t group, uint8_t fg, uint8_t bg)` — Set SCREEN 1 foreground/background colors for 8-character group `group` (`0`–`31`, where `group = ch >> 3`).
+- `void msx_tile_color_bank(uint8_t bank, uint8_t ch, const uint8_t *colors)` — Write 8 per-row color bytes (`(fg << 4) | bg`) for a tile in SCREEN 2 third `bank` (`0`, `1`, `2`, or `0xFF` for all 3 banks).
+
 ### Built-in Constants
 
 - **Palette colors**: `MSX_TRANSPARENT`, `MSX_BLACK`, `MSX_MED_GREEN`, `MSX_LIGHT_GREEN`, `MSX_DARK_BLUE`, `MSX_LIGHT_BLUE`, `MSX_DARK_RED`, `MSX_CYAN`, `MSX_MED_RED`, `MSX_LIGHT_RED`, `MSX_DARK_YELLOW`, `MSX_LIGHT_YELLOW`, `MSX_DARK_GREEN`, `MSX_MAGENTA`, `MSX_GRAY`, `MSX_WHITE`.
 - **Stick directions**: `STICK_CENTER`, `STICK_UP`, `STICK_UP_RIGHT`, `STICK_RIGHT`, `STICK_DN_RIGHT`, `STICK_DOWN`, `STICK_DN_LEFT`, `STICK_LEFT`, `STICK_UP_LEFT`.
+- **Sprites**: `SPRITE_8X8`, `SPRITE_8X8_MAG`, `SPRITE_16X16`, `SPRITE_16X16_MAG`, `SPRITE_END_Y` (`0xD0`), `SPRITE_HIDE_Y` (`0xD1`), `SPRITE_EC` (`0x80`).
+- **Default MSX1 VRAM tables**: `VRAM_T32_*` / `VRAM_GRP_*` (`PATTERN`, `NAMETABLE`, `SPR_ATTR`, `COLOR`, `SPR_PAT`).
 
 ---
 
