@@ -54,6 +54,8 @@ export interface EmulatorSettings {
   showJoypad: boolean;
   machine: MsxMachine;
   showWmsxBar: boolean;
+  sdccProfileId?: string;
+  sdccToolchainId?: string;
 }
 
 export interface SavedPen {

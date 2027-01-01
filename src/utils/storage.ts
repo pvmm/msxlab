@@ -16,6 +16,8 @@ export const DEFAULT_SETTINGS: EmulatorSettings = {
   showJoypad: false,
   machine: 'MSX1',
   showWmsxBar: false,
+  sdccProfileId: 'compact',
+  sdccToolchainId: 'sdcc-4.6.0',
 };
 
 export const DEFAULT_LAYOUT: EmulatorLayout = {

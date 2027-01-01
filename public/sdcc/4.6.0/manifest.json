@@ -1,0 +1,40 @@
+{
+  "id": "sdcc-4.6.0",
+  "version": "4.6.0",
+  "label": "SDCC 4.6.0",
+  "basePath": "sdcc/4.6.0/",
+  "sdccMacro": "4_6_0",
+  "sdccCall": 1,
+  "defaultStd": "c11",
+  "supportedStds": ["c99", "c11", "c23"],
+  "tools": {
+    "mcpp": { "js": "mcpp.js", "wasm": "mcpp.wasm" },
+    "sdcc": { "js": "sdcc.js", "wasm": "sdcc.wasm" },
+    "sdasz80": { "js": "sdasz80.js", "wasm": "sdasz80.wasm" },
+    "sdld": { "js": "sdld.js", "wasm": "sdld.wasm" }
+  },
+  "includeDir": "include",
+  "libDir": "lib",
+  "z80Lib": "lib/z80/z80.lib",
+  "stdHeaders": [
+    "stdint.h",
+    "stddef.h",
+    "stdbool.h",
+    "limits.h",
+    "string.h",
+    "stdlib.h",
+    "ctype.h",
+    "stdarg.h",
+    "inttypes.h",
+    "iso646.h",
+    "errno.h",
+    "float.h",
+    "math.h",
+    "sdcc-lib.h",
+    "asm/default/features.h",
+    "asm/z80/features.h"
+  ],
+  "mcppDefines": ["-D__SDCC_z80", "-D__SDCC_CHAR_UNSIGNED"],
+  "sdccFlags": ["-mz80", "--c1mode", "--no-std-crt0", "--no-c-code-in-asm"],
+  "ldFlags": ["-mjwx", "-b _CODE=0x4010", "-b _DATA=0xC000"]
+}

@@ -9,7 +9,7 @@ Write and run **MSX BASIC**, **Z80 Assembly**, and **C (SDCC)** programs directl
 - **Three MSX Languages in One Editor**
   - **MSX BASIC** — Typed directly into the WebMSX BIOS keyboard buffer with automatic line renumbering (`10, 20, 30...`).
   - **Z80 Assembly** — Built-in Z80 assembler targeting `ORG 0x4000` (`AB` cartridge ROM header) and booting straight into WebMSX.
-  - **C (SDCC 4.6.0 WebAssembly)** — Real client-side C compiler (`mcpp` → `sdcc -mz80` → `sdasz80` → `sdld`) linked against an MSX cartridge runtime (`crt0`) and `msx.h` BIOS/VDP/PSG library.
+  - **C (SDCC WebAssembly)** — Real client-side C compiler (`mcpp` → `sdcc -mz80` → dead-code/`crt0` pruner → `sdasz80` → `sdld`) with selectable build profiles (`Compact`, `Fast`, `Full / Debug`, `C99`), versioned toolchains (currently SDCC 4.6.0), and `msx.h` BIOS/VDP/PSG library.
 - **Modern CodeMirror 6 Editor**
   - Custom syntax highlighting for MSX BASIC, Z80 Assembly, and C (`msx.h`).
   - Line numbers, bracket matching, search (`Ctrl+F`), clickable error-line highlighting, and context-aware auto-completion (`Ctrl+Space`).
@@ -63,4 +63,5 @@ MSXLab is configured for zero-config static hosting on GitHub Pages (both `https
 - [`AGENTS.md`](./AGENTS.md) — Engineering conventions, architecture invariants, and verification workflow for contributors and AI coding agents.
 - [`docs/architecture.md`](./docs/architecture.md) — Workspace layout, persistent WebMSX iframe bridge, editor internals, and persistence details.
 - [`docs/c-and-msx-h.md`](./docs/c-and-msx-h.md) — Client-side SDCC WebAssembly C toolchain pipeline, ROM memory map, full `msx.h` API reference, and step-by-step instructions for compiling exported `.c` files locally.
-- [`docs/sdk/`](./docs/sdk/) — Standalone `msx.h` and `crt0.s` files for building exported C programs locally with desktop SDCC.
+- [`docs/sdcc-toolchains-and-profiles.md`](./docs/sdcc-toolchains-and-profiles.md) — Versioned SDCC directory layout, compiler build profiles, `manifest.json` reference, and step-by-step guide for upgrading SDCC.
+- [`docs/sdk/`](./docs/sdk/) — Standalone `msx.h` and `crt0.s` files (single source of truth for both the browser compiler and local desktop SDCC builds).

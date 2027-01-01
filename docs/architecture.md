@@ -23,9 +23,15 @@ MSXLab is a single-page React + TypeScript application designed to run staticall
 - Highlights active runtime/compiler error rows via a custom `StateField` (`errorRowField`) and resolves MSX BASIC line numbers (e.g., `120`) to physical editor row numbers.
 - External document updates (loading examples, saved pens, file imports, or starter templates) run inside a `syncingExternalRef` guard so `isDirty` only reflects genuine user edits.
 
+## SDCC Compiler & Profiles (`src/emulator/sdcc/` & `public/sdcc/`)
+
+- Toolchains are stored under `public/sdcc/<version>/` with a `manifest.json` and registered in `public/sdcc/toolchains.json` so multiple SDCC versions can coexist side by side.
+- `src/emulator/sdcc/` splits the pipeline into `types.ts`, `profiles.ts`, `sdk.ts` (imports `docs/sdk/msx.h` and `docs/sdk/crt0.s` via `?raw`), `toolchain.ts`, `romLinker.ts`, `pruner.ts`, and `compiler.ts`.
+- See [`docs/sdcc-toolchains-and-profiles.md`](./sdcc-toolchains-and-profiles.md) for adding profiles and upgrading SDCC.
+
 ## Local Persistence & URL Sharing (`src/utils/storage.ts`)
 
-- `msxlab_settings_v2` — Machine generation, mute state, turbo speed, CRT scanlines (`false` by default), and native WebMSX control bar toggle.
+- `msxlab_settings_v2` — Machine generation, mute state, turbo speed, CRT scanlines (`false` by default), native WebMSX control bar toggle, and active SDCC build profile (`sdccProfileId`) / toolchain (`sdccToolchainId`).
 - `msxlab_layout_v1` — Dock edge, split percentages (`splitH` / `splitV`), floating rectangle, and minimized state.
 - `msxlab_saved_pens_v1` — Saved programs (`id`, `title`, `mode`, `code`, `updatedAt`).
 - `msxlab_active_draft_v1` — Auto-saved active editor buffer.

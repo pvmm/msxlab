@@ -13,6 +13,7 @@ import {
   RotateCcw,
   Save,
   Share2,
+  SlidersHorizontal,
   Upload,
   X,
 } from 'lucide-react';
@@ -23,9 +24,15 @@ import { EXAMPLE_PENS } from './data/examples';
 import { renumberBasic } from './emulator/basic';
 import {
   compileMsxCProject,
+  FALLBACK_TOOLCHAIN_MANIFEST,
+  formatProfileSummary,
+  getBuildProfile,
   isCSourceFile,
   isHeaderFile,
+  loadToolchainRegistry,
   normalizeProjectPath,
+  SDCC_BUILD_PROFILES,
+  type SdccToolchainManifest,
 } from './emulator/sdcc';
 import { assembleZ80 } from './emulator/z80';
 import {
@@ -221,6 +228,10 @@ export default function App() {
   const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([]);
   const [directCmd, setDirectCmd] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [sdccToolchains, setSdccToolchains] = useState<SdccToolchainManifest[]>([
+    FALLBACK_TOOLCHAIN_MANIFEST,
+  ]);
   const [toast, setToast] = useState<string | null>(null);
   const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
   const [wmsxReady, setWmsxReady] = useState(false);
@@ -248,6 +259,7 @@ export default function App() {
   const skipRenameBlurRef = useRef(false);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const logIdRef = useRef(1);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -386,11 +398,33 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [title, mode, code, projectFiles, activeFile]);
 
-  // Close export dropdown on outside click
+  // Discover installed SDCC toolchain manifests from public/sdcc/toolchains.json
+  useEffect(() => {
+    if (mode !== 'c') return;
+    let active = true;
+    loadToolchainRegistry().then(({ defaultId, manifests }) => {
+      if (!active) return;
+      setSdccToolchains(manifests);
+      setSettings((prev) => {
+        if (prev.sdccToolchainId && manifests.some((m) => m.id === prev.sdccToolchainId)) {
+          return prev;
+        }
+        return { ...prev, sdccToolchainId: defaultId };
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode]);
+
+  // Close dropdown menus on outside click
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
         setExportOpen(false);
+      }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
+        setProfileOpen(false);
       }
     };
     document.addEventListener('mousedown', onClick);
@@ -620,6 +654,8 @@ export default function App() {
               ? projectFiles
               : [{ name: 'main.c', content: targetCode }];
           const result = await compileMsxCProject(filesToCompile, {
+            profileId: settings.sdccProfileId,
+            toolchainId: settings.sdccToolchainId,
             onProgress: (stage) => pushLog(stage, 'system'),
           });
           result.warnings.forEach((w) => pushLog(w, 'info'));
@@ -645,8 +681,12 @@ export default function App() {
             if (result.prunedCrt0Count) pruneParts.push(`${result.prunedCrt0Count} crt0`);
             if (result.prunedUserCount) pruneParts.push(`${result.prunedUserCount} dead`);
             const pruneLabel = pruneParts.length > 0 ? ` · pruned ${pruneParts.join(' + ')}` : '';
+            const buildTag =
+              result.toolchainLabel && result.profileLabel
+                ? ` [${result.toolchainLabel} · ${result.profileLabel}]`
+                : '';
             pushLog(
-              `Compiled C (${result.codeSize} B code, ${result.dataSize} B RAM${fileLabel}${pruneLabel}) in ${result.durationMs}ms → loaded ${slug}.rom (${result.romSize / 1024}KB)`,
+              `Compiled C${buildTag} (${result.codeSize} B code, ${result.dataSize} B RAM${fileLabel}${pruneLabel}) in ${result.durationMs}ms → loaded ${slug}.rom (${result.romSize / 1024}KB)`,
               'system'
             );
             showToast('C ROM loaded in WebMSX');
@@ -661,7 +701,16 @@ export default function App() {
         }
       }
     },
-    [isCompiling, mode, projectFiles, pushLog, showToast, title]
+    [
+      isCompiling,
+      mode,
+      projectFiles,
+      pushLog,
+      settings.sdccProfileId,
+      settings.sdccToolchainId,
+      showToast,
+      title,
+    ]
   );
 
   const handleRun = useCallback(
@@ -939,6 +988,8 @@ export default function App() {
       setIsCompiling(true);
       try {
         const result = await compileMsxCProject(projectFiles, {
+          profileId: settings.sdccProfileId,
+          toolchainId: settings.sdccToolchainId,
           onProgress: (stage) => pushLog(stage, 'system'),
         });
         if (!result.ok || !result.romBytes) {
@@ -978,7 +1029,17 @@ export default function App() {
       'application/octet-stream'
     );
     showToast(`Exported 16KB ${slug}.rom`);
-  }, [code, isCompiling, mode, projectFiles, title, pushLog, showToast]);
+  }, [
+    code,
+    isCompiling,
+    mode,
+    projectFiles,
+    pushLog,
+    settings.sdccProfileId,
+    settings.sdccToolchainId,
+    showToast,
+    title,
+  ]);
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = Array.from(e.target.files ?? []);
@@ -1426,6 +1487,104 @@ export default function App() {
                 Renumber
               </button>
             )}
+            {mode === 'c' && (() => {
+              const activeProfile = getBuildProfile(settings.sdccProfileId);
+              const activeToolchain =
+                sdccToolchains.find((t) => t.id === settings.sdccToolchainId) ??
+                sdccToolchains[0] ??
+                FALLBACK_TOOLCHAIN_MANIFEST;
+              return (
+                <div ref={profileMenuRef} className="relative">
+                  <button
+                    onClick={() => setProfileOpen((o) => !o)}
+                    className="flex items-center gap-1.5 rounded-md border border-[#242936] bg-[#141822] px-2.5 py-1 text-xs font-medium text-[#CBD3E1] whitespace-nowrap transition-colors hover:bg-[#1C2230]"
+                    title={`SDCC compiler profile: ${activeToolchain.label} · ${activeProfile.label}`}
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#E5A034]" />
+                    <span className="hidden md:inline">{activeProfile.shortLabel}</span>
+                    <ChevronDown className="h-3 w-3 text-[#6E7A91]" />
+                  </button>
+                  {profileOpen && (
+                    <div className="absolute right-0 z-30 mt-1.5 w-72 rounded-md border border-[#242936] bg-[#141822] py-1.5 shadow-xl">
+                      <div className="px-3 pb-1 text-[10px] font-semibold tracking-wider text-[#6E7A91] uppercase">
+                        Build Profile
+                      </div>
+                      {SDCC_BUILD_PROFILES.map((profile) => {
+                        const selected = profile.id === activeProfile.id;
+                        return (
+                          <button
+                            key={profile.id}
+                            onClick={() => {
+                              setSettings((prev) => ({ ...prev, sdccProfileId: profile.id }));
+                              setProfileOpen(false);
+                              showToast(`SDCC profile: ${profile.label}`);
+                            }}
+                            className={`flex w-full items-start gap-2 px-3 py-1.5 text-left transition-colors ${
+                              selected
+                                ? 'bg-[#1D222E] text-[#E6E9F0]'
+                                : 'text-[#CBD3E1] hover:bg-[#1A2030]'
+                            }`}
+                          >
+                            <Check
+                              className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
+                                selected ? 'text-[#E5A034]' : 'text-transparent'
+                              }`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-medium">{profile.label}</div>
+                              <div className="font-mono text-[10px] text-[#6E7A91]">
+                                {formatProfileSummary(profile, activeToolchain)}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                      <div className="my-1.5 border-t border-[#242936]" />
+                      <div className="px-3 pb-1 text-[10px] font-semibold tracking-wider text-[#6E7A91] uppercase">
+                        Toolchain
+                      </div>
+                      {sdccToolchains.length > 1 ? (
+                        sdccToolchains.map((tc) => {
+                          const selected = tc.id === activeToolchain.id;
+                          return (
+                            <button
+                              key={tc.id}
+                              onClick={() => {
+                                setSettings((prev) => ({ ...prev, sdccToolchainId: tc.id }));
+                                setProfileOpen(false);
+                                showToast(`Switched to ${tc.label}`);
+                              }}
+                              className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
+                                selected
+                                  ? 'bg-[#1D222E] text-[#E6E9F0]'
+                                  : 'text-[#CBD3E1] hover:bg-[#1A2030]'
+                              }`}
+                            >
+                              <Check
+                                className={`h-3.5 w-3.5 shrink-0 ${
+                                  selected ? 'text-[#E5A034]' : 'text-transparent'
+                                }`}
+                              />
+                              <span className="font-medium">{tc.label}</span>
+                              <span className="ml-auto font-mono text-[10px] text-[#6E7A91]">
+                                __sdcccall({tc.sdccCall})
+                              </span>
+                            </button>
+                          );
+                        })
+                      ) : (
+                        <div className="flex items-center justify-between px-3 py-1 text-xs text-[#8B95A8]">
+                          <span>{activeToolchain.label}</span>
+                          <span className="font-mono text-[10px] text-[#6E7A91]">
+                            __sdcccall({activeToolchain.sdccCall})
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             <button
               onClick={handleSave}
               className="relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0]"

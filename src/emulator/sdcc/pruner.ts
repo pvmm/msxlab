@@ -465,7 +465,7 @@ function isLinkableUserSymbol(b: AsmBlock): boolean {
 }
 
 /**
- * Dead-code and dead-data pruner for SDCC 4.6.0 Z80 assembly units plus MSX crt0.s.
+ * Dead-code and dead-data pruner for SDCC 4.x Z80 assembly units plus MSX crt0.s.
  *
  * Performs whole-program reachability analysis starting from `_main`, startup
  * code, `_GSINIT`/`_GSFINAL`, and absolute (`_DABS`/`_CABS`) blocks.
