@@ -100,7 +100,7 @@ export function loadDraft(): DraftData | null {
     if (parsed && typeof parsed.code === 'string') {
       return {
         title: typeof parsed.title === 'string' ? parsed.title : 'Untitled Pen',
-        mode: parsed.mode === 'asm' ? 'asm' : 'basic',
+        mode: parsed.mode === 'asm' || parsed.mode === 'c' ? parsed.mode : 'basic',
         code: parsed.code,
       };
     }
@@ -145,7 +145,7 @@ export function decodePenFromHash(): DraftData | null {
     if (json && typeof json.c === 'string') {
       return {
         title: typeof json.t === 'string' ? json.t : 'Shared Pen',
-        mode: json.m === 'asm' ? 'asm' : 'basic',
+        mode: json.m === 'asm' || json.m === 'c' ? json.m : 'basic',
         code: json.c,
       };
     }

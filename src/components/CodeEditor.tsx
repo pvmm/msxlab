@@ -25,6 +25,8 @@ import {
   lineNumbers,
 } from '@codemirror/view';
 import {
+  cMsxCompletionSource,
+  cMsxLanguage,
   msxBasicCompletionSource,
   msxBasicLanguage,
   msxLabHighlightStyle,
@@ -77,7 +79,7 @@ const errorRowField = StateField.define<DecorationSet>({
 function resolveEditorRow(code: string, mode: PenMode, errorLine: number | null): number | null {
   if (errorLine === null) return null;
   const lines = code.split('\n');
-  if (mode === 'asm') {
+  if (mode === 'asm' || mode === 'c') {
     return errorLine >= 1 && errorLine <= lines.length ? errorLine : null;
   }
   const idx = lines.findIndex((l) => {
@@ -175,10 +177,22 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
           errorRowField,
           syntaxHighlighting(msxLabHighlightStyle),
           msxLabTheme,
-          languageCompartment.current.of(modeRef.current === 'asm' ? z80AsmLanguage : msxBasicLanguage),
+          languageCompartment.current.of(
+            modeRef.current === 'asm'
+              ? z80AsmLanguage
+              : modeRef.current === 'c'
+              ? cMsxLanguage
+              : msxBasicLanguage
+          ),
           completionCompartment.current.of(
             autocompletion({
-              override: [modeRef.current === 'asm' ? z80AsmCompletionSource : msxBasicCompletionSource],
+              override: [
+                modeRef.current === 'asm'
+                  ? z80AsmCompletionSource
+                  : modeRef.current === 'c'
+                  ? cMsxCompletionSource
+                  : msxBasicCompletionSource,
+              ],
               activateOnTyping: true,
               icons: false,
             })
@@ -224,16 +238,24 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
       };
     }, []);
 
-    // Dynamically reconfigure language & autocomplete when switching between MSX BASIC and Z80 ASM
+    // Dynamically reconfigure language & autocomplete when switching between MSX BASIC, Z80 ASM, and C (SDCC)
     useEffect(() => {
       const view = viewRef.current;
       if (!view) return;
       view.dispatch({
         effects: [
-          languageCompartment.current.reconfigure(mode === 'asm' ? z80AsmLanguage : msxBasicLanguage),
+          languageCompartment.current.reconfigure(
+            mode === 'asm' ? z80AsmLanguage : mode === 'c' ? cMsxLanguage : msxBasicLanguage
+          ),
           completionCompartment.current.reconfigure(
             autocompletion({
-              override: [mode === 'asm' ? z80AsmCompletionSource : msxBasicCompletionSource],
+              override: [
+                mode === 'asm'
+                  ? z80AsmCompletionSource
+                  : mode === 'c'
+                  ? cMsxCompletionSource
+                  : msxBasicCompletionSource,
+              ],
               activateOnTyping: true,
               icons: false,
             })

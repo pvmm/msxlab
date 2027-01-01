@@ -7,7 +7,7 @@ interface ExamplesViewProps {
   onLoadExample: (example: ExamplePen, autoRun: boolean) => void;
 }
 
-const EXAMPLE_CATEGORIES = ['All', 'Games', 'Graphics', 'Audio', 'Starter', 'Assembly'] as const;
+const EXAMPLE_CATEGORIES = ['All', 'Games', 'Graphics', 'Audio', 'Starter', 'Assembly', 'C (SDCC)'] as const;
 
 export const ExamplesView: React.FC<ExamplesViewProps> = ({ onLoadExample }) => {
   const [category, setCategory] = useState<(typeof EXAMPLE_CATEGORIES)[number]>('All');
@@ -58,7 +58,7 @@ export const ExamplesView: React.FC<ExamplesViewProps> = ({ onLoadExample }) => 
                 <span aria-hidden="true">·</span>
                 <span className="font-mono">{ex.screenMode}</span>
                 <span aria-hidden="true">·</span>
-                <span>{ex.mode === 'asm' ? 'Z80 ASM' : 'BASIC'}</span>
+                <span>{ex.mode === 'asm' ? 'Z80 ASM' : ex.mode === 'c' ? 'C (SDCC)' : 'BASIC'}</span>
               </div>
               <h2 className="mt-2 font-display text-lg font-semibold text-[#E6E9F0]">{ex.title}</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[#8B95A8]">{ex.description}</p>
@@ -149,7 +149,7 @@ export const SavedPensView: React.FC<SavedPensViewProps> = ({
         <div className="mt-12 flex flex-col items-center justify-center rounded-lg border border-dashed border-[#242936] bg-[#0E1117] px-6 py-16 text-center">
           <h2 className="font-display text-lg font-medium text-[#E6E9F0]">No saved pens yet</h2>
           <p className="mt-1.5 max-w-md text-sm text-[#8B95A8]">
-            Press Save (Ctrl+S) in the editor to store your MSX BASIC or Z80 assembly programs here for quick access.
+            Press Save (Ctrl+S) in the editor to store your MSX BASIC, Z80 assembly, or C programs here for quick access.
           </p>
           <button
             onClick={onNewPen}
@@ -168,7 +168,7 @@ export const SavedPensView: React.FC<SavedPensViewProps> = ({
               <button onClick={() => onOpenPen(pen)} className="min-w-0 flex-1 text-left">
                 <div className="truncate font-medium text-[#E6E9F0]">{pen.title}</div>
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-[#6E7A91] tabular-nums">
-                  <span>{pen.mode === 'asm' ? 'Z80 Assembly' : 'MSX BASIC'}</span>
+                  <span>{pen.mode === 'asm' ? 'Z80 Assembly' : pen.mode === 'c' ? 'C (SDCC)' : 'MSX BASIC'}</span>
                   <span aria-hidden="true">·</span>
                   <span>{pen.code.split('\n').length} lines</span>
                   <span aria-hidden="true">·</span>
@@ -239,6 +239,7 @@ export const ReferenceView: React.FC<ReferenceViewProps> = ({ onInsertSnippet })
             ['all', 'All'],
             ['basic', 'MSX BASIC'],
             ['asm', 'Z80 BIOS'],
+            ['c', 'C (SDCC)'],
           ] as const).map(([val, label]) => (
             <button
               key={val}

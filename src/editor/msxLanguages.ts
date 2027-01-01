@@ -2,6 +2,7 @@ import { Completion, CompletionContext, CompletionResult, snippetCompletion } fr
 import { HighlightStyle, StreamLanguage, StringStream } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
+import { MSX_C_HELPERS } from '../emulator/sdcc';
 
 // ---------------------------------------------------------------------------
 // MSX BASIC Syntax Grammar (CodeMirror 6 StreamLanguage)
@@ -472,6 +473,183 @@ export function z80AsmCompletionSource(context: CompletionContext): CompletionRe
     from: word.from,
     options: [...Z80_COMPLETIONS, ...dynamicOptions],
     validFor: /^[A-Za-z_][A-Za-z0-9_-]*$/,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// C (SDCC) Syntax Grammar & MSX.H Auto-Completion
+// ---------------------------------------------------------------------------
+
+const C_KEYWORDS = new Set([
+  'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default', 'break',
+  'continue', 'return', 'goto', 'sizeof', 'typedef', 'struct', 'union',
+  'enum', 'static', 'extern', 'const', 'volatile', 'register', 'inline',
+  'restrict', 'auto', '_Alignas', '_Alignof', '_Static_assert',
+  '__naked', '__at', '__sfr', '__critical', '__reentrant', '__sdcccall',
+  '__asm', '__endasm', '__code', '__data', '__idata', '__xdata', '__pdata',
+]);
+
+const C_TYPES = new Set([
+  'void', 'char', 'short', 'int', 'long', 'float', 'double', 'signed',
+  'unsigned', 'bool', '_Bool', 'size_t', 'ptrdiff_t',
+  'int8_t', 'int16_t', 'int32_t', 'int64_t',
+  'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t',
+  'int_fast8_t', 'int_fast16_t', 'uint_fast8_t', 'uint_fast16_t',
+]);
+
+const C_MSX_CONSTANTS = new Set([
+  'NULL', 'true', 'false',
+  'MSX_TRANSPARENT', 'MSX_BLACK', 'MSX_MED_GREEN', 'MSX_LIGHT_GREEN',
+  'MSX_DARK_BLUE', 'MSX_LIGHT_BLUE', 'MSX_DARK_RED', 'MSX_CYAN',
+  'MSX_MED_RED', 'MSX_LIGHT_RED', 'MSX_DARK_YELLOW', 'MSX_LIGHT_YELLOW',
+  'MSX_DARK_GREEN', 'MSX_MAGENTA', 'MSX_GRAY', 'MSX_WHITE',
+  'STICK_CENTER', 'STICK_UP', 'STICK_UP_RIGHT', 'STICK_RIGHT',
+  'STICK_DN_RIGHT', 'STICK_DOWN', 'STICK_DN_LEFT', 'STICK_LEFT', 'STICK_UP_LEFT',
+]);
+
+const C_MSX_FN_NAMES = new Set(MSX_C_HELPERS.map((h) => h.label));
+
+interface CState {
+  inBlockComment: boolean;
+}
+
+export const cMsxLanguage = StreamLanguage.define<CState>({
+  name: 'c-msx',
+  startState: () => ({ inBlockComment: false }),
+  token(stream: StringStream, state: CState): string | null {
+    if (state.inBlockComment) {
+      if (stream.match(/^.*?\*\//)) {
+        state.inBlockComment = false;
+      } else {
+        stream.skipToEnd();
+      }
+      return 'comment';
+    }
+
+    if (stream.eatSpace()) return null;
+
+    if (stream.sol() && stream.match(/^#\s*[A-Za-z_]+/)) {
+      return 'meta';
+    }
+
+    const ch = stream.peek();
+    if (!ch) return null;
+
+    if (stream.match(/^\/\//)) {
+      stream.skipToEnd();
+      return 'comment';
+    }
+
+    if (stream.match(/^\/\*/)) {
+      if (!stream.match(/^.*?\*\//)) {
+        state.inBlockComment = true;
+        stream.skipToEnd();
+      }
+      return 'comment';
+    }
+
+    if (ch === '"' || ch === "'") {
+      const q = ch;
+      stream.next();
+      let escaped = false;
+      while (!stream.eol()) {
+        const next = stream.next();
+        if (escaped) {
+          escaped = false;
+        } else if (next === '\\') {
+          escaped = true;
+        } else if (next === q) {
+          break;
+        }
+      }
+      return 'string';
+    }
+
+    if (
+      stream.match(/^0[xX][0-9A-Fa-f]+[uUlL]*/) ||
+      stream.match(/^0[bB][01]+[uUlL]*/) ||
+      stream.match(/^\d+(\.\d+)?([eE][+-]?\d+)?[uUlLfF]*/)
+    ) {
+      return 'number';
+    }
+
+    if (stream.match(/^[A-Za-z_][A-Za-z0-9_]*/)) {
+      const word = stream.current();
+      if (C_KEYWORDS.has(word)) return 'keyword';
+      if (C_TYPES.has(word)) return 'typeName';
+      if (C_MSX_FN_NAMES.has(word)) return 'variableName.standard';
+      if (C_MSX_CONSTANTS.has(word)) return 'variableName.special';
+      if (stream.match(/^\s*\(/, false)) return 'variableName.standard';
+      return 'variableName';
+    }
+
+    if (stream.match(/^(<<=|>>=|&&|\|\||==|!=|<=|>=|<<|>>|\+\+|--|->|[+\-*/%&|^~!?:=<>.,;()[\]{}])/)) {
+      return 'operator';
+    }
+
+    stream.next();
+    return null;
+  },
+  languageData: {
+    commentTokens: { line: '//', block: { open: '/*', close: '*/' } },
+  },
+});
+
+const C_COMPLETIONS: Completion[] = [
+  ...MSX_C_HELPERS.map((h) => ({
+    label: h.label,
+    type: 'function',
+    detail: h.detail,
+    info: h.info,
+  })),
+  ...Array.from(C_TYPES).map((typeName) => ({
+    label: typeName,
+    type: 'type',
+    detail: 'type',
+  })),
+  ...Array.from(C_KEYWORDS).map((kw) => ({
+    label: kw,
+    type: 'keyword',
+    detail: 'keyword',
+  })),
+  ...Array.from(C_MSX_CONSTANTS).map((cn) => ({
+    label: cn,
+    type: 'constant',
+    detail: 'msx.h',
+  })),
+  { label: '#include "msx.h"', type: 'keyword', detail: 'header', info: 'Include MSX BIOS, VDP, PSG & input helpers' },
+  { label: '#include <stdint.h>', type: 'keyword', detail: 'header', info: 'Fixed-width integer types (uint8_t, uint16_t...)' },
+  { label: '#include <stdbool.h>', type: 'keyword', detail: 'header', info: 'Boolean type (bool, true, false)' },
+  { label: '#include <string.h>', type: 'keyword', detail: 'header', info: 'Memory & string utilities (memcpy, memset, strlen...)' },
+  snippetCompletion(
+    '#include <stdint.h>\n#include "msx.h"\n\nvoid main(void) {\n    msx_chgmod(1);\n    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);\n    msx_cls();\n    msx_posit(6, 10);\n    msx_print("${HELLO MSX!}");\n    while (1) {\n        msx_wait_vblank();\n    }\n}',
+    {
+      label: 'msx-main',
+      type: 'snippet',
+      detail: 'MSX C template',
+      info: 'Complete starter template for an MSX ROM in C',
+    }
+  ),
+  snippetCompletion('for (uint8_t ${i} = 0; ${i} < ${10}; ${i}++) {\n    ${}\n}', {
+    label: 'for-u8',
+    type: 'snippet',
+    detail: 'uint8_t loop',
+    info: 'Compact Z80-friendly 8-bit for loop',
+  }),
+];
+
+export function cMsxCompletionSource(context: CompletionContext): CompletionResult | null {
+  const line = context.state.doc.lineAt(context.pos);
+  const beforeCursor = line.text.slice(0, context.pos - line.from);
+  if (beforeCursor.includes('//')) return null;
+
+  const word = context.matchBefore(/#?[A-Za-z_][A-Za-z0-9_]*/);
+  if (!word || (word.from === word.to && !context.explicit)) return null;
+
+  return {
+    from: word.from,
+    options: C_COMPLETIONS,
+    validFor: /^#?[A-Za-z_][A-Za-z0-9_]*$/,
   };
 }
 

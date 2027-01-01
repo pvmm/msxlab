@@ -355,6 +355,171 @@ SUBTITLE:
 HINT:
         DB "EXPORT > .ROM TO DOWNLOAD.", 0`,
   },
+  {
+    id: 'c-hello-rom',
+    title: 'MSX C Hello ROM',
+    mode: 'c',
+    category: 'C (SDCC)',
+    screenMode: 'SCREEN 1',
+    description: 'Compiles pure C into a real 16KB MSX .ROM cartridge right in your browser using SDCC 4.6.0 WebAssembly.',
+    code: `#include <stdint.h>
+#include "msx.h"
+
+static const char *BANNER = "MSXLAB C CARTRIDGE";
+static uint16_t frame_count = 0;
+
+void main(void) {
+    msx_chgmod(1);
+    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    msx_cls();
+
+    msx_posit(7, 4);
+    msx_print(BANNER);
+
+    msx_posit(7, 6);
+    msx_print("COMPILED WITH SDCC");
+
+    msx_posit(7, 8);
+    msx_print("100% IN-BROWSER WASM");
+
+    msx_posit(5, 13);
+    msx_print("FRAMES:");
+
+    msx_posit(5, 16);
+    msx_print("PRESS SPACE FOR BEEP");
+
+    msx_beep();
+
+    while (1) {
+        msx_wait_vblank();
+        frame_count++;
+
+        if ((frame_count & 7) == 0) {
+            msx_posit(13, 13);
+            msx_print_u16(frame_count);
+            msx_print("   ");
+        }
+
+        if (msx_gttrig(0)) {
+            msx_beep();
+        }
+    }
+}`,
+  },
+  {
+    id: 'c-star-dodge',
+    title: 'MSX C Cursor Dodger',
+    mode: 'c',
+    category: 'C (SDCC)',
+    screenMode: 'SCREEN 1',
+    description: 'Fast 60fps C game compiled to Z80 ROM using direct VRAM writes (msx_wrtvrm), PSG sound effects, and joystick input.',
+    controls: 'Arrow keys to move ship · Space to restart',
+    code: `#include <stdint.h>
+#include "msx.h"
+
+#define NAMETABLE 0x1800
+#define W 32
+#define H 24
+
+static uint16_t rng_state = 0xACE1;
+
+static uint8_t next_rand(void) {
+    rng_state ^= rng_state << 7;
+    rng_state ^= rng_state >> 9;
+    rng_state ^= rng_state << 8;
+    return (uint8_t)(rng_state & 0xFF);
+}
+
+static void put_tile(uint8_t x, uint8_t y, uint8_t ch) {
+    msx_wrtvrm(NAMETABLE + (uint16_t)y * W + x, ch);
+}
+
+static void play_tick(uint8_t period, uint8_t vol) {
+    msx_wrtpsg(0, period);
+    msx_wrtpsg(1, 0);
+    msx_wrtpsg(7, 0x3E);
+    msx_wrtpsg(8, vol);
+}
+
+void main(void) {
+    uint8_t px, rock_x[6], rock_y[6];
+    uint8_t tick, i, dir, alive;
+    uint16_t score;
+
+    msx_chgmod(1);
+    msx_color(MSX_WHITE, MSX_BLACK, MSX_BLACK);
+    msx_gicini();
+
+    while (1) {
+        msx_cls();
+        px = 16;
+        score = 0;
+        tick = 0;
+        alive = 1;
+
+        for (i = 0; i < 6; i++) {
+            rock_x[i] = (next_rand() % (W - 2)) + 1;
+            rock_y[i] = (uint8_t)(2 + i * 3);
+        }
+
+        msx_beep();
+
+        while (alive) {
+            msx_wait_vblank();
+            tick++;
+
+            /* Erase old ship */
+            put_tile(px, 21, ' ');
+
+            dir = msx_gtstck(0);
+            if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
+                if (px > 1) px--;
+            } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
+                if (px < W - 2) px++;
+            }
+
+            /* Draw ship */
+            put_tile(px, 21, '^');
+
+            /* Advance asteroids every 3 frames */
+            if ((tick % 3) == 0) {
+                play_tick(0, 0);
+                for (i = 0; i < 6; i++) {
+                    put_tile(rock_x[i], rock_y[i], ' ');
+                    rock_y[i]++;
+                    if (rock_y[i] >= H - 1) {
+                        rock_y[i] = 2;
+                        rock_x[i] = (next_rand() % (W - 2)) + 1;
+                        score++;
+                        play_tick(90, 6);
+                    }
+                    put_tile(rock_x[i], rock_y[i], '*');
+                    if (rock_y[i] == 21 && rock_x[i] == px) {
+                        alive = 0;
+                    }
+                }
+                msx_posit(2, 1);
+                msx_print("SCORE ");
+                msx_print_u16(score);
+            }
+        }
+
+        play_tick(0, 0);
+        msx_beep();
+        msx_posit(11, 11);
+        msx_print("GAME OVER");
+        msx_posit(7, 13);
+        msx_print("PRESS SPACE KEY");
+
+        while (!msx_gttrig(0)) {
+            msx_wait_vblank();
+        }
+        while (msx_gttrig(0)) {
+            msx_wait_vblank();
+        }
+    }
+}`,
+  },
 ];
 
 export const REFERENCE_ITEMS: ReferenceItem[] = [
@@ -509,5 +674,53 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     description: 'Reads keyboard/joystick direction (0x00D5) or trigger state (0x00D8) into register A.',
     snippet: 'LD A, 0\nCALL 0x00D5',
     mode: 'asm',
+  },
+  {
+    name: 'msx_chgmod / msx_color',
+    syntax: 'msx_chgmod(mode); msx_color(fg, bg, bd);',
+    category: 'C (msx.h)',
+    description: 'Switches MSX video mode (0–3) and sets foreground, background, and border colors.',
+    snippet: 'msx_chgmod(1);\nmsx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);\nmsx_cls();',
+    mode: 'c',
+  },
+  {
+    name: 'msx_posit / msx_print',
+    syntax: 'msx_posit(x, y); msx_print(str);',
+    category: 'C (msx.h)',
+    description: 'Positions text cursor (1-based) and prints a null-terminated string via BIOS CHPUT.',
+    snippet: 'msx_posit(8, 10);\nmsx_print("HELLO MSX!");',
+    mode: 'c',
+  },
+  {
+    name: 'msx_wrtvrm / msx_filvrm',
+    syntax: 'msx_wrtvrm(addr, val); msx_filvrm(addr, len, val);',
+    category: 'C (msx.h)',
+    description: 'Writes directly to TMS9918A video RAM or fills a VRAM region with a byte.',
+    snippet: 'msx_wrtvrm(0x1800 + 32 * 5 + 10, \'*\');',
+    mode: 'c',
+  },
+  {
+    name: 'msx_wrtpsg / msx_beep',
+    syntax: 'msx_wrtpsg(reg, val);',
+    category: 'C (msx.h)',
+    description: 'Controls AY-3-8910 PSG sound registers directly from C code.',
+    snippet: 'msx_wrtpsg(0, 120);\nmsx_wrtpsg(7, 0x3E);\nmsx_wrtpsg(8, 10);',
+    mode: 'c',
+  },
+  {
+    name: 'msx_gtstck / msx_gttrig',
+    syntax: 'uint8_t d = msx_gtstck(0);',
+    category: 'C (msx.h)',
+    description: 'Reads cursor keys/joystick direction (STICK_*) and trigger button state.',
+    snippet: 'if (msx_gtstck(0) == STICK_RIGHT) {\n    x++;\n}',
+    mode: 'c',
+  },
+  {
+    name: 'msx_wait_vblank',
+    syntax: 'msx_wait_vblank();',
+    category: 'C (msx.h)',
+    description: 'Halts the Z80 CPU until the next 60Hz/50Hz vertical blank interrupt.',
+    snippet: 'while (1) {\n    msx_wait_vblank();\n}',
+    mode: 'c',
   },
 ];

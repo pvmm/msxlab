@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Download,
   ListOrdered,
+  Loader2,
   Monitor,
   Play,
   RotateCcw,
@@ -16,6 +17,7 @@ import { ExamplesView, ReferenceView, SavedPensView } from './components/DrawerV
 import { WebMsxHandle, WebMsxPane } from './components/WebMsxPane';
 import { EXAMPLE_PENS } from './data/examples';
 import { renumberBasic } from './emulator/basic';
+import { compileMsxC } from './emulator/sdcc';
 import { assembleZ80 } from './emulator/z80';
 import {
   ConsoleEntry,
@@ -78,6 +80,7 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [cursorPos, setCursorPos] = useState<{ line: number; col: number }>({ line: 1, col: 1 });
   const [wmsxReady, setWmsxReady] = useState(false);
+  const [isCompiling, setIsCompiling] = useState(false);
 
   // Drag / Resize / Snap state for rearranging WebMSX anywhere on screen
   const [isDraggingWindow, setIsDraggingWindow] = useState(false);
@@ -389,7 +392,7 @@ export default function App() {
   };
 
   const executeRun = useCallback(
-    (targetCode: string, targetMode: PenMode) => {
+    async (targetCode: string, targetMode: PenMode) => {
       const bridge = webmsxRef.current;
       if (!bridge || !bridge.isReady()) {
         pendingRunRef.current = { code: targetCode, mode: targetMode };
@@ -416,6 +419,34 @@ export default function App() {
           );
           showToast('ROM loaded in WebMSX');
         }
+      } else if (targetMode === 'c') {
+        if (isCompiling) return;
+        setIsCompiling(true);
+        try {
+          const result = await compileMsxC(targetCode, {
+            onProgress: (stage) => pushLog(stage, 'system'),
+          });
+          result.warnings.forEach((w) => pushLog(w, 'info'));
+          if (!result.ok || !result.romBytes) {
+            setErrorLine(result.errors[0]?.line ?? null);
+            result.errors.forEach((er) =>
+              pushLog(`Line ${er.line}: ${er.message}`, 'error', er.line)
+            );
+            showToast('C compilation failed');
+            return;
+          }
+          const slug = (title.trim() || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          const loaded = bridge.loadRom(result.romBytes, `${slug}.rom`);
+          if (loaded) {
+            pushLog(
+              `Compiled C (${result.codeSize} B code, ${result.dataSize} B RAM) in ${result.durationMs}ms → loaded ${slug}.rom (${result.romSize / 1024}KB)`,
+              'system'
+            );
+            showToast('C ROM loaded in WebMSX');
+          }
+        } finally {
+          setIsCompiling(false);
+        }
       } else {
         const ok = bridge.runBasic(targetCode);
         if (ok) {
@@ -423,7 +454,7 @@ export default function App() {
         }
       }
     },
-    [pushLog, showToast, title]
+    [isCompiling, pushLog, showToast, title]
   );
 
   const handleRun = useCallback(
@@ -498,30 +529,55 @@ export default function App() {
   }, [title, showToast]);
 
   const handleExportSource = useCallback(() => {
-    const ext = mode === 'asm' ? 'asm' : 'bas';
+    const ext = mode === 'asm' ? 'asm' : mode === 'c' ? 'c' : 'bas';
     const slug = (title.trim() || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     triggerDownload(`${slug}.${ext}`, code);
     setExportOpen(false);
     showToast(`Exported ${slug}.${ext}`);
   }, [code, mode, title, showToast]);
 
-  const handleExportRom = useCallback(() => {
+  const handleExportRom = useCallback(async () => {
+    setExportOpen(false);
+    const slug = (title.trim() || 'cartridge').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    if (mode === 'c') {
+      if (isCompiling) return;
+      setIsCompiling(true);
+      try {
+        const result = await compileMsxC(code, {
+          onProgress: (stage) => pushLog(stage, 'system'),
+        });
+        if (!result.ok || !result.romBytes) {
+          setErrorLine(result.errors[0]?.line ?? null);
+          result.errors.forEach((er) =>
+            pushLog(`ROM build failed (line ${er.line}): ${er.message}`, 'error', er.line)
+          );
+          return;
+        }
+        triggerDownload(
+          `${slug}.rom`,
+          new Blob([new Uint8Array(result.romBytes)], { type: 'application/octet-stream' }),
+          'application/octet-stream'
+        );
+        showToast(`Exported ${result.romSize / 1024}KB ${slug}.rom`);
+      } finally {
+        setIsCompiling(false);
+      }
+      return;
+    }
+
     const result = assembleZ80(code);
     if (!result.ok) {
       setErrorLine(result.errors[0]?.line ?? null);
       pushLog(`ROM build failed: ${result.errors[0]?.message}`, 'error', result.errors[0]?.line);
-      setExportOpen(false);
       return;
     }
-    const slug = (title.trim() || 'cartridge').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     triggerDownload(
       `${slug}.rom`,
       new Blob([new Uint8Array(result.romBytes)], { type: 'application/octet-stream' }),
       'application/octet-stream'
     );
-    setExportOpen(false);
     showToast(`Exported 16KB ${slug}.rom`);
-  }, [code, title, pushLog, showToast]);
+  }, [code, isCompiling, mode, title, pushLog, showToast]);
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -536,7 +592,8 @@ export default function App() {
     reader.onload = () => {
       const text = String(reader.result ?? '');
       const isAsm = /\.(asm|z80|s)$/i.test(file.name);
-      setMode(isAsm ? 'asm' : 'basic');
+      const isC = /\.(c|h)$/i.test(file.name);
+      setMode(isC ? 'c' : isAsm ? 'asm' : 'basic');
       setCode(text);
       setTitle(file.name.replace(/\.[^.]+$/, ''));
       setErrorLine(null);
@@ -712,7 +769,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".bas,.asm,.z80,.txt,.s,.rom,.mx1,.mx2,.dsk,.cas,.zip,.wst"
+        accept=".bas,.asm,.z80,.c,.h,.txt,.s,.rom,.mx1,.mx2,.dsk,.cas,.zip,.wst"
         onChange={handleImportFile}
         className="hidden"
       />
@@ -752,10 +809,15 @@ export default function App() {
         <div className="flex shrink-0 items-center">
           <button
             onClick={() => handleRun()}
-            className="flex items-center gap-1.5 rounded-md bg-[#E5A034] px-4 py-1.5 text-xs font-semibold text-[#0B0D11] whitespace-nowrap shrink-0 transition-colors hover:bg-[#F0B24C]"
+            disabled={isCompiling}
+            className="flex items-center gap-1.5 rounded-md bg-[#E5A034] px-4 py-1.5 text-xs font-semibold text-[#0B0D11] whitespace-nowrap shrink-0 transition-colors hover:bg-[#F0B24C] disabled:opacity-70"
           >
-            <Play className="h-3.5 w-3.5 fill-current" />
-            {wmsxReady ? 'Run' : 'Queue Run'}
+            {isCompiling ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5 fill-current" />
+            )}
+            {isCompiling ? 'Compiling…' : wmsxReady ? 'Run' : 'Queue Run'}
           </button>
         </div>
       </header>
@@ -815,6 +877,14 @@ export default function App() {
               >
                 Z80 ASM
               </button>
+              <button
+                onClick={() => setMode('c')}
+                className={`rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  mode === 'c' ? 'bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
+                }`}
+              >
+                C (SDCC)
+              </button>
             </div>
           </div>
 
@@ -848,7 +918,7 @@ export default function App() {
             <button
               onClick={() => fileInputRef.current?.click()}
               className="hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0] lg:flex"
-              title="Import .bas, .asm, .rom, .dsk, or .cas file"
+              title="Import .bas, .asm, .c, .rom, .dsk, or .cas file"
             >
               <Upload className="h-3.5 w-3.5" />
               Import
@@ -886,9 +956,11 @@ export default function App() {
                     className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs text-[#CBD3E1] hover:bg-[#1E2433]"
                   >
                     <span>Source file</span>
-                    <span className="font-mono text-[#6E7A91]">.{mode === 'asm' ? 'asm' : 'bas'}</span>
+                    <span className="font-mono text-[#6E7A91]">
+                      .{mode === 'asm' ? 'asm' : mode === 'c' ? 'c' : 'bas'}
+                    </span>
                   </button>
-                  {mode === 'asm' && (
+                  {(mode === 'asm' || mode === 'c') && (
                     <button
                       onClick={handleExportRom}
                       className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs text-[#CBD3E1] hover:bg-[#1E2433]"

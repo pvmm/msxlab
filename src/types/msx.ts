@@ -1,4 +1,4 @@
-export type PenMode = 'basic' | 'asm';
+export type PenMode = 'basic' | 'asm' | 'c';
 
 export type NavTab = 'editor' | 'examples' | 'saved' | 'reference';
 
@@ -63,7 +63,7 @@ export interface ExamplePen {
   id: string;
   title: string;
   mode: PenMode;
-  category: 'Games' | 'Graphics' | 'Audio' | 'Starter' | 'Assembly';
+  category: 'Games' | 'Graphics' | 'Audio' | 'Starter' | 'Assembly' | 'C (SDCC)';
   screenMode: string;
   description: string;
   controls?: string;
