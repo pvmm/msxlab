@@ -831,6 +831,196 @@ void main(void) {
     }
 }`,
   },
+  {
+    id: 'c-raster-collision-border',
+    title: 'Raster Border on Sprite Collision (C + ASM)',
+    mode: 'c',
+    category: 'C (SDCC)',
+    screenMode: 'SCREEN 1',
+    description: 'Mixes C with tight inline Z80 assembly that busy-waits on TMS9918A status register S#0 (bit 5) to change the screen border color at the exact collision Y-offset until VBLANK (bit 7).',
+    controls: 'Arrow keys: move white sprite · I/J/K/L: move yellow sprite',
+    code: `#include <stdint.h>
+#include "msx.h"
+
+/* Solid 16x16 sprites so the very top overlapping pixel fires VDP S#0 bit 5 */
+static const uint8_t pat_player[32] = {
+    0xFF, 0xFF, 0xC0, 0xC0, 0xCF, 0xCF, 0xCC, 0xCC,
+    0xCC, 0xCC, 0xCF, 0xCF, 0xC0, 0xC0, 0xFF, 0xFF,
+    0xFF, 0xFF, 0x03, 0x03, 0xF3, 0xF3, 0x33, 0x33,
+    0x33, 0x33, 0xF3, 0xF3, 0x03, 0x03, 0xFF, 0xFF
+};
+
+static const uint8_t pat_target[32] = {
+    0x07, 0x1F, 0x3F, 0x7F, 0x7F, 0xFE, 0xFC, 0xF8,
+    0xF8, 0xFC, 0xFE, 0x7F, 0x7F, 0x3F, 0x1F, 0x07,
+    0xE0, 0xF8, 0xFC, 0xFE, 0xFE, 0x7F, 0x3F, 0x1F,
+    0x1F, 0x3F, 0x7F, 0xFE, 0xFE, 0xFC, 0xF8, 0xE0
+};
+
+/*
+ * Sync once to VBLANK (S#0 bit 7 = F) with interrupts disabled so our
+ * polling loop begins cleanly at the start of a fresh frame.
+ */
+static void vdp_sync_vblank(void) __naked {
+__asm
+    di
+    ld   a, (0x0006)        ; BIOS VDP_DR (0x98 on standard MSX)
+    inc  a                  ; VDP status/control port (0x99)
+    ld   c, a
+90001$:
+    in   a, (c)             ; Read VDP S#0
+    bit  7, a               ; Wait until VBLANK flag (bit 7) sets
+    jr   z, 90001$
+    ei
+    ret
+__endasm;
+}
+
+/*
+ * Mixed C / Z80 raster collision poller (__sdcccall(1)):
+ *   A = normal_r7  (VDP R#7 color for top of frame & after VBLANK)
+ *   L = hit_r7     (VDP R#7 color from collision scanline until VBLANK)
+ *   Returns A = 1 if sprite collision occurred this frame, 0 otherwise.
+ *
+ * Interrupts stay disabled during active display because reading S#0 clears
+ * both bit 7 (VBLANK) and bit 5 (sprite coincidence). If the BIOS ISR ran
+ * during the loop it would consume those flags behind our back.
+ */
+#pragma save
+#pragma disable_warning 85
+static uint8_t raster_collision_wait(uint8_t normal_r7, uint8_t hit_r7) __naked {
+__asm
+    di
+    ld   h, a               ; H = normal_r7 (L already holds hit_r7)
+    ld   a, (0x0006)        ; BIOS VDP_DR -> status read port in C
+    inc  a
+    ld   c, a
+    ld   a, (0x0007)        ; BIOS VDP_DW -> register write port in E
+    inc  a
+    ld   e, a
+
+    in   a, (c)             ; Clear any stale F/C latch from previous frame
+
+    ; Write normal border color to VDP R#7
+    ld   b, c               ; Save read port in B
+    ld   c, e               ; Switch C to write port
+    out  (c), h
+    ld   a, #0x87           ; Select R#7
+    nop
+    out  (c), a
+    ld   c, b               ; Restore read port in C
+
+    ld   d, #0              ; D = hit flag (0 = no collision yet)
+
+    ; Hot loop: ~47 T-states (~13 us) per poll -> ~4.8 checks per scanline!
+90002$:
+    in   a, (c)             ; 12T: read VDP S#0 (clears F and C)
+    bit  7, a               ;  8T: reached VBLANK?
+    jr   nz, 90004$         ; 12/7T
+    bit  5, a               ;  8T: sprite collision (C) detected?
+    jr   z, 90002$          ; 12/7T
+
+    ; Collision! Immediately switch VDP R#7 border color at this scanline
+    ld   d, #1
+    ld   b, c
+    ld   c, e
+    out  (c), l             ; hit_r7
+    ld   a, #0x87           ; Select R#7
+    nop
+    out  (c), a
+    ld   c, b
+
+    ; Keep the changed border color until VBLANK (bit 7) is reached
+90003$:
+    in   a, (c)
+    bit  7, a
+    jr   z, 90003$
+
+90004$:
+    ; VBLANK reached: restore normal border color in VDP R#7
+    ld   b, c
+    ld   c, e
+    out  (c), h             ; normal_r7
+    ld   a, #0x87           ; Select R#7
+    nop
+    out  (c), a
+
+    ei
+    ld   a, d               ; Return hit (0 or 1) in A
+    ret
+__endasm;
+}
+#pragma restore
+
+void main(void) {
+    const uint8_t normal_r7 = (uint8_t)(((uint8_t)MSX_WHITE << 4) | (uint8_t)MSX_DARK_BLUE);
+    const uint8_t hit_r7    = (uint8_t)(((uint8_t)MSX_WHITE << 4) | (uint8_t)MSX_LIGHT_RED);
+
+    /* Start slightly overlapping so the border split is visible immediately */
+    uint8_t px = 116, py = 96;
+    uint8_t tx = 124, ty = 102;
+    uint8_t dir, row3, row4, hit, last_hit = 0xFF;
+
+    msx_chgmod(1);
+    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    msx_cls();
+
+    msx_sprite_clear();
+    msx_sprite_mode(SPRITE_16X16);
+    msx_sprite_pattern(0, pat_player);
+    msx_sprite_pattern(1, pat_target);
+
+    msx_posit(2, 1);
+    msx_print("RASTER COLLISION BORDER");
+    msx_posit(2, 2);
+    msx_print("ARROWS / IJKL  HIT:---");
+
+    /* Y-coordinate ruler so you can read the split line height */
+    msx_posit(1, 6);  msx_print("40");
+    msx_posit(1, 11); msx_print("80");
+    msx_posit(1, 16); msx_print("120");
+    msx_posit(1, 21); msx_print("160");
+
+    vdp_sync_vblank();
+
+    while (1) {
+        /* 1. Upload both sprite positions during VBLANK */
+        msx_sprite_put(0, px, py, 0, MSX_WHITE);
+        msx_sprite_put(1, tx, ty, 1, MSX_LIGHT_YELLOW);
+
+        /* 2. Busy-wait S#0 during active display; split border on hit */
+        hit = raster_collision_wait(normal_r7, hit_r7);
+
+        /* 3. Now back inside VBLANK: update HUD & read both control sets */
+        if (hit != last_hit) {
+            last_hit = hit;
+            msx_posit(21, 2);
+            msx_print(hit ? "YES" : "NO ");
+        }
+
+        /* Sprite 0: Arrow keys */
+        dir = msx_gtstck(0);
+        if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
+            if (px > 16) px -= 2;
+        } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
+            if (px < 224) px += 2;
+        }
+        if (dir == STICK_UP || dir == STICK_UP_LEFT || dir == STICK_UP_RIGHT) {
+            if (py > 32) py -= 2;
+        } else if (dir == STICK_DOWN || dir == STICK_DN_LEFT || dir == STICK_DN_RIGHT) {
+            if (py < 168) py += 2;
+        }
+
+        /* Sprite 1: I/J/K/L (MSX keyboard matrix: active-low bits) */
+        row3 = msx_snsmat(3);   /* bit 7 = J (left), bit 6 = I (up) */
+        row4 = msx_snsmat(4);   /* bit 1 = L (right), bit 0 = K (down) */
+        if (!(row3 & 0x80) && tx > 16)  tx -= 2;   /* J */
+        if (!(row4 & 0x02) && tx < 224) tx += 2;   /* L */
+        if (!(row3 & 0x40) && ty > 32)  ty -= 2;   /* I */
+        if (!(row4 & 0x01) && ty < 168) ty += 2;   /* K */
+    }
+}`,
+  },
 ];
 
 export const REFERENCE_ITEMS: ReferenceItem[] = [
