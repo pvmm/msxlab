@@ -837,7 +837,7 @@ void main(void) {
     mode: 'c',
     category: 'C (SDCC)',
     screenMode: 'SCREEN 1',
-    description: 'Mixes C with tight inline Z80 assembly that busy-waits on TMS9918A status register S#0 (bit 5) to change the screen border color at the exact collision Y-offset until VBLANK (bit 7).',
+    description: 'Mixes C with inline Z80 assembly that busy-waits on TMS9918A S#0 bit 5 to change the border color at the collision Y-offset, then uses an H.TIMI VBLANK hook (msx_vblank_set) to restore the border color at VBLANK.',
     controls: 'Arrow keys: move white sprite · I/J/K/L: move yellow sprite',
     code: `#include <stdint.h>
 #include "msx.h"
@@ -857,105 +857,103 @@ static const uint8_t pat_target[32] = {
     0x1F, 0x3F, 0x7F, 0xFE, 0xFE, 0xFC, 0xF8, 0xE0
 };
 
+/* Shared state between main()/poller and the H.TIMI VBLANK hook */
+volatile uint8_t normal_r7 = (uint8_t)(((uint8_t)MSX_WHITE << 4) | (uint8_t)MSX_DARK_BLUE);
+volatile uint8_t hit_r7    = (uint8_t)(((uint8_t)MSX_WHITE << 4) | (uint8_t)MSX_LIGHT_RED);
+volatile uint8_t vb_fired  = 0;
+
 /*
- * Sync once to VBLANK (S#0 bit 7 = F) with interrupts disabled so our
- * polling loop begins cleanly at the start of a fresh frame.
+ * H.TIMI VBLANK hook (installed via msx_vblank_set):
+ *   Runs every VBLANK interrupt and restores VDP R#7 to normal_r7, clearing
+ *   the collision border color and waking poll_collision_border().
+ *   crt0.s saves/restores AF, BC, DE, HL, IX, and IY around this call.
  */
-static void vdp_sync_vblank(void) __naked {
+static void on_vblank_restore_border(void) __naked {
 __asm
-    di
-    ld   a, (0x0006)        ; BIOS VDP_DR (0x98 on standard MSX)
-    inc  a                  ; VDP status/control port (0x99)
+    ld   a, (0x0007)        ; BIOS VDP_DW -> register write port (0x99)
+    inc  a
     ld   c, a
-90001$:
-    in   a, (c)             ; Read VDP S#0
-    bit  7, a               ; Wait until VBLANK flag (bit 7) sets
-    jr   z, 90001$
-    ei
+    ld   a, (_normal_r7)
+    out  (c), a             ; Restore normal border color in VDP R#7
+    ld   a, #0x87           ; Select R#7
+    nop
+    out  (c), a
+    ld   a, #1
+    ld   (_vb_fired), a     ; Signal VBLANK reached
     ret
 __endasm;
 }
 
 /*
- * Mixed C / Z80 raster collision poller (__sdcccall(1)):
- *   A = normal_r7  (VDP R#7 color for top of frame & after VBLANK)
- *   L = hit_r7     (VDP R#7 color from collision scanline until VBLANK)
+ * Busy-wait VDP S#0 bit 5 (sprite collision) during active display with
+ * interrupts enabled so H.TIMI clears the border color when VBLANK arrives:
  *   Returns A = 1 if sprite collision occurred this frame, 0 otherwise.
- *
- * Interrupts stay disabled during active display because reading S#0 clears
- * both bit 7 (VBLANK) and bit 5 (sprite coincidence). If the BIOS ISR ran
- * during the loop it would consume those flags behind our back.
  */
-#pragma save
-#pragma disable_warning 85
-static uint8_t raster_collision_wait(uint8_t normal_r7, uint8_t hit_r7) __naked {
+static uint8_t poll_collision_border(void) __naked {
 __asm
-    di
-    ld   h, a               ; H = normal_r7 (L already holds hit_r7)
+    xor  a
+    ld   (_vb_fired), a     ; Clear flag for this frame
+
     ld   a, (0x0006)        ; BIOS VDP_DR -> status read port in C
     inc  a
     ld   c, a
     ld   a, (0x0007)        ; BIOS VDP_DW -> register write port in E
     inc  a
     ld   e, a
-
-    in   a, (c)             ; Clear any stale F/C latch from previous frame
-
-    ; Write normal border color to VDP R#7
-    ld   b, c               ; Save read port in B
-    ld   c, e               ; Switch C to write port
-    out  (c), h
-    ld   a, #0x87           ; Select R#7
-    nop
-    out  (c), a
-    ld   c, b               ; Restore read port in C
-
     ld   d, #0              ; D = hit flag (0 = no collision yet)
 
-    ; Hot loop: ~47 T-states (~13 us) per poll -> ~4.8 checks per scanline!
-90002$:
-    in   a, (c)             ; 12T: read VDP S#0 (clears F and C)
-    bit  7, a               ;  8T: reached VBLANK?
-    jr   nz, 90004$         ; 12/7T
-    bit  5, a               ;  8T: sprite collision (C) detected?
-    jr   z, 90002$          ; 12/7T
+    ; Hot loop: poll S#0 until collision (bit 5), VBLANK hook (vb_fired),
+    ; or simultaneous F flag (bit 7) if S#0 was read right on scanline 192.
+90001$:
+    ld   a, (_vb_fired)     ; Did H.TIMI already fire at VBLANK?
+    or   a
+    jr   nz, 90005$
+    in   a, (c)             ; Read VDP S#0 (clears F and C)
+    bit  7, a               ; Caught exact VBLANK transition?
+    jr   nz, 90004$
+    bit  5, a               ; Sprite collision (C) detected?
+    jr   z, 90001$
 
-    ; Collision! Immediately switch VDP R#7 border color at this scanline
+    ; Collision! Immediately switch VDP R#7 to hit_r7 (atomic with di/ei)
     ld   d, #1
-    ld   b, c
+    di
     ld   c, e
-    out  (c), l             ; hit_r7
+    ld   a, (_hit_r7)
+    out  (c), a
     ld   a, #0x87           ; Select R#7
     nop
     out  (c), a
-    ld   c, b
+    ei
 
-    ; Keep the changed border color until VBLANK (bit 7) is reached
+    ; Wait for H.TIMI at VBLANK to clear R#7 back to normal_r7 and set vb_fired.
+    ; Atomic di -> check -> ei -> halt guarantees no missed wakeup interrupt.
+90002$:
+    di
+    ld   a, (_vb_fired)
+    or   a
+    jr   nz, 90003$
+    ei
+    halt
+    jr   90002$
+
 90003$:
-    in   a, (c)
-    bit  7, a
-    jr   z, 90003$
+    ei
+    ld   a, d
+    ret
 
 90004$:
-    ; VBLANK reached: restore normal border color in VDP R#7
-    ld   b, c
-    ld   c, e
-    out  (c), h             ; normal_r7
-    ld   a, #0x87           ; Select R#7
-    nop
-    out  (c), a
-
+    ; Rare race: our S#0 read cleared F right at scanline 192, so invoke
+    ; the restore routine directly instead of skipping a frame reset.
+    di
+    call _on_vblank_restore_border
     ei
+90005$:
     ld   a, d               ; Return hit (0 or 1) in A
     ret
 __endasm;
 }
-#pragma restore
 
 void main(void) {
-    const uint8_t normal_r7 = (uint8_t)(((uint8_t)MSX_WHITE << 4) | (uint8_t)MSX_DARK_BLUE);
-    const uint8_t hit_r7    = (uint8_t)(((uint8_t)MSX_WHITE << 4) | (uint8_t)MSX_LIGHT_RED);
-
     /* Start slightly overlapping so the border split is visible immediately */
     uint8_t px = 116, py = 96;
     uint8_t tx = 124, ty = 102;
@@ -971,7 +969,7 @@ void main(void) {
     msx_sprite_pattern(1, pat_target);
 
     msx_posit(2, 1);
-    msx_print("RASTER COLLISION BORDER");
+    msx_print("RASTER COLLISION (H.TIMI)");
     msx_posit(2, 2);
     msx_print("ARROWS / IJKL  HIT:---");
 
@@ -981,17 +979,19 @@ void main(void) {
     msx_posit(1, 16); msx_print("120");
     msx_posit(1, 21); msx_print("160");
 
-    vdp_sync_vblank();
+    /* Install H.TIMI hook to restore normal border color every VBLANK */
+    msx_vblank_set(on_vblank_restore_border);
+    msx_wait_vblank();
 
     while (1) {
         /* 1. Upload both sprite positions during VBLANK */
         msx_sprite_put(0, px, py, 0, MSX_WHITE);
         msx_sprite_put(1, tx, ty, 1, MSX_LIGHT_YELLOW);
 
-        /* 2. Busy-wait S#0 during active display; split border on hit */
-        hit = raster_collision_wait(normal_r7, hit_r7);
+        /* 2. Poll S#0 bit 5; flip R#7 on hit; H.TIMI restores R#7 at VBLANK */
+        hit = poll_collision_border();
 
-        /* 3. Now back inside VBLANK: update HUD & read both control sets */
+        /* 3. Back inside VBLANK: update HUD & read both control sets */
         if (hit != last_hit) {
             last_hit = hit;
             msx_posit(21, 2);
