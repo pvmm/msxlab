@@ -106,6 +106,8 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
     const modeRef = useRef(mode);
     modeRef.current = mode;
 
+    const syncingExternalRef = useRef(false);
+
     useImperativeHandle(ref, () => ({
       jumpToLine(lineNumber: number) {
         const view = viewRef.current;
@@ -207,7 +209,7 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
             indentWithTab,
           ]),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
+            if (update.docChanged && !syncingExternalRef.current) {
               callbacksRef.current.onChange(update.state.doc.toString());
             }
             if (update.selectionSet || update.docChanged) {
@@ -270,9 +272,14 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
       if (!view) return;
       const current = view.state.doc.toString();
       if (current !== code) {
-        view.dispatch({
-          changes: { from: 0, to: current.length, insert: code },
-        });
+        syncingExternalRef.current = true;
+        try {
+          view.dispatch({
+            changes: { from: 0, to: current.length, insert: code },
+          });
+        } finally {
+          syncingExternalRef.current = false;
+        }
       }
     }, [code]);
 

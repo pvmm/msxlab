@@ -11,6 +11,7 @@ import {
   Save,
   Share2,
   Upload,
+  X,
 } from 'lucide-react';
 import { CodeEditor, CodeEditorHandle } from './components/CodeEditor';
 import { ExamplesView, ReferenceView, SavedPensView } from './components/DrawerViews';
@@ -60,16 +61,84 @@ function detectSnapTarget(clientX: number, clientY: number, rect: DOMRect): Snap
   return null;
 }
 
+function getStarterTemplate(mode: PenMode): { title: string; code: string } {
+  if (mode === 'c') {
+    return {
+      title: 'Untitled C Program',
+      code: `#include <stdint.h>
+#include "msx.h"
+
+void main(void) {
+    msx_chgmod(1);
+    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    msx_cls();
+    msx_posit(8, 10);
+    msx_print("HELLO MSX C!");
+
+    while (1) {
+        msx_wait_vblank();
+    }
+}`,
+    };
+  }
+  if (mode === 'asm') {
+    return {
+      title: 'Untitled Z80 ROM',
+      code: `; === New Z80 Assembly ROM ===
+        ORG 0x4000
+
+CLS:    EQU 0x00C3
+POSIT:  EQU 0x00C6
+CHPUT:  EQU 0x00A2
+
+START:
+        CALL CLS
+        LD H, 10
+        LD L, 10
+        CALL POSIT
+        LD HL, MSG
+LOOP:
+        LD A, (HL)
+        OR A
+        JR Z, DONE
+        CALL CHPUT
+        INC HL
+        JR LOOP
+DONE:
+        HALT
+
+MSG:    DB "HELLO Z80!", 0`,
+    };
+  }
+  return {
+    title: 'Untitled BASIC',
+    code: `10 REM === New MSX BASIC Program ===
+20 SCREEN 0 : COLOR 15,4,4 : CLS
+30 LOCATE 10,10 : PRINT "HELLO MSX!"
+40 END`,
+  };
+}
+
 export default function App() {
   const initialShared = decodePenFromHash();
   const initialDraft = initialShared ?? loadDraft();
   const defaultExample = EXAMPLE_PENS[1]; // Horizon Sunset
+  const initialSavedPens = loadSavedPens();
+  const initialTitle = initialDraft?.title ?? defaultExample.title;
+  const initialMode = initialDraft?.mode ?? defaultExample.mode;
+  const initialCode = initialDraft?.code ?? defaultExample.code;
+  const matchesKnownSource =
+    EXAMPLE_PENS.some((ex) => ex.mode === initialMode && ex.code === initialCode) ||
+    initialSavedPens.some((p) => p.mode === initialMode && p.code === initialCode) ||
+    getStarterTemplate(initialMode).code === initialCode;
 
   const [activeTab, setActiveTab] = useState<NavTab>('editor');
-  const [title, setTitle] = useState<string>(initialDraft?.title ?? defaultExample.title);
-  const [mode, setMode] = useState<PenMode>(initialDraft?.mode ?? defaultExample.mode);
-  const [code, setCode] = useState<string>(initialDraft?.code ?? defaultExample.code);
-  const [savedPens, setSavedPens] = useState<SavedPen[]>(() => loadSavedPens());
+  const [title, setTitle] = useState<string>(initialTitle);
+  const [mode, setMode] = useState<PenMode>(initialMode);
+  const [code, setCode] = useState<string>(initialCode);
+  const [isDirty, setIsDirty] = useState<boolean>(!matchesKnownSource && !initialShared);
+  const [pendingModeSwitch, setPendingModeSwitch] = useState<PenMode | null>(null);
+  const [savedPens, setSavedPens] = useState<SavedPen[]>(() => initialSavedPens);
   const [settings, setSettings] = useState<EmulatorSettings>(() => loadSettings());
   const [layout, setLayout] = useState<EmulatorLayout>(() => loadLayout());
 
@@ -146,9 +215,13 @@ export default function App() {
     []
   );
 
-  // Exit full-window WebMSX mode on Escape or native fullscreen exit
+  // Exit full-window WebMSX mode or dismiss save prompt on Escape
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && pendingModeSwitch) {
+        setPendingModeSwitch(null);
+        return;
+      }
       if (e.key === 'Escape' && isFullscreen) {
         setIsFullscreen(false);
         if (document.fullscreenElement) {
@@ -167,7 +240,7 @@ export default function App() {
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('fullscreenchange', onFsChange);
     };
-  }, [isFullscreen]);
+  }, [isFullscreen, pendingModeSwitch]);
 
   const handleToggleFullscreen = useCallback(() => {
     setIsFullscreen((prev) => {
@@ -492,8 +565,35 @@ export default function App() {
       savePens(next);
       return next;
     });
+    setIsDirty(false);
     showToast(`Saved "${cleanTitle}"`);
   }, [title, mode, code, showToast]);
+
+  const applyNewLanguageFile = useCallback(
+    (nextMode: PenMode) => {
+      const starter = getStarterTemplate(nextMode);
+      setMode(nextMode);
+      setTitle(starter.title);
+      setCode(starter.code);
+      setErrorLine(null);
+      setIsDirty(false);
+      setPendingModeSwitch(null);
+      requestAnimationFrame(() => editorRef.current?.focus());
+    },
+    []
+  );
+
+  const handleRequestModeChange = useCallback(
+    (nextMode: PenMode) => {
+      if (nextMode === mode) return;
+      if (isDirty) {
+        setPendingModeSwitch(nextMode);
+        return;
+      }
+      applyNewLanguageFile(nextMode);
+    },
+    [applyNewLanguageFile, isDirty, mode]
+  );
 
   const handleShare = useCallback(() => {
     const hash = encodePenToHash({ title, mode, code });
@@ -509,6 +609,7 @@ export default function App() {
     if (mode !== 'basic') return;
     setCode(renumberBasic(code, 10, 10));
     setErrorLine(null);
+    setIsDirty(true);
     showToast('Renumbered lines (10, 20, 30...)');
   }, [code, mode, showToast]);
 
@@ -597,6 +698,7 @@ export default function App() {
       setCode(text);
       setTitle(file.name.replace(/\.[^.]+$/, ''));
       setErrorLine(null);
+      setIsDirty(false);
       setActiveTab('editor');
       showToast(`Imported ${file.name}`);
     };
@@ -625,6 +727,7 @@ export default function App() {
     setMode(example.mode);
     setCode(example.code);
     setErrorLine(null);
+    setIsDirty(false);
     setActiveTab('editor');
     if (autoRun) {
       window.setTimeout(() => executeRun(example.code, example.mode), 40);
@@ -636,6 +739,7 @@ export default function App() {
     setMode(pen.mode);
     setCode(pen.code);
     setErrorLine(null);
+    setIsDirty(false);
     setActiveTab('editor');
     showToast(`Opened "${pen.title}"`);
   };
@@ -651,6 +755,7 @@ export default function App() {
   const handleInsertSnippet = (snippet: string, snippetMode: PenMode) => {
     setMode(snippetMode);
     setCode((prev) => (prev.trim() ? `${prev.trimEnd()}\n${snippet}` : snippet));
+    setIsDirty(true);
     setActiveTab('editor');
     showToast('Snippet inserted into editor');
   };
@@ -856,13 +961,16 @@ export default function App() {
             <input
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setIsDirty(true);
+              }}
               aria-label="Program title"
               className="w-40 min-w-0 truncate rounded bg-transparent px-1.5 py-1 text-sm font-medium text-[#E6E9F0] outline-none transition-colors hover:bg-[#191E2A] focus:bg-[#191E2A] sm:w-52"
             />
             <div className="flex items-center rounded-md border border-[#242936] bg-[#0B0D11] p-0.5">
               <button
-                onClick={() => setMode('basic')}
+                onClick={() => handleRequestModeChange('basic')}
                 className={`rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   mode === 'basic' ? 'bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
                 }`}
@@ -870,7 +978,7 @@ export default function App() {
                 MSX BASIC
               </button>
               <button
-                onClick={() => setMode('asm')}
+                onClick={() => handleRequestModeChange('asm')}
                 className={`rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   mode === 'asm' ? 'bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
                 }`}
@@ -878,7 +986,7 @@ export default function App() {
                 Z80 ASM
               </button>
               <button
-                onClick={() => setMode('c')}
+                onClick={() => handleRequestModeChange('c')}
                 className={`rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   mode === 'c' ? 'bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
                 }`}
@@ -901,11 +1009,17 @@ export default function App() {
             )}
             <button
               onClick={handleSave}
-              className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0]"
+              className="relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0]"
               title="Save pen locally (Ctrl+S)"
             >
               <Save className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Save</span>
+              {isDirty && (
+                <span
+                  aria-label="Unsaved changes"
+                  className="h-1.5 w-1.5 rounded-full bg-[#E5A034]"
+                />
+              )}
             </button>
             <button
               onClick={handleShare}
@@ -1036,6 +1150,7 @@ export default function App() {
                 errorLine={errorLine}
                 onChange={(next) => {
                   setCode(next);
+                  setIsDirty(true);
                   if (errorLine !== null) setErrorLine(null);
                 }}
                 onRunShortcut={() => handleRun()}
@@ -1120,6 +1235,66 @@ export default function App() {
           <Monitor className="h-3.5 w-3.5 text-[#E5A034]" />
           Restore WebMSX ({settings.machine})
         </button>
+      )}
+
+      {/* Save Before Switching Language Modal */}
+      {pendingModeSwitch && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
+          onClick={() => setPendingModeSwitch(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="save-switch-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-lg border border-[#242936] bg-[#10131A] p-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="save-switch-title" className="font-display text-base font-semibold text-[#E6E9F0]">
+                  Save current source file?
+                </h2>
+                <p className="mt-1.5 text-sm leading-relaxed text-[#8B95A8]">
+                  You have unsaved edits in <span className="font-medium text-[#E6E9F0]">{title.trim() || 'Untitled Pen'}</span>. Save it to Saved Pens before creating a new{' '}
+                  {pendingModeSwitch === 'c' ? 'C (SDCC)' : pendingModeSwitch === 'asm' ? 'Z80 ASM' : 'MSX BASIC'} file?
+                </p>
+              </div>
+              <button
+                onClick={() => setPendingModeSwitch(null)}
+                className="rounded p-1 text-[#6E7A91] transition-colors hover:bg-[#191E2A] hover:text-[#E6E9F0]"
+                aria-label="Cancel language switch"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
+              <button
+                onClick={() => setPendingModeSwitch(null)}
+                className="rounded-md border border-[#242936] px-3.5 py-1.5 text-xs font-medium text-[#8B95A8] transition-colors hover:bg-[#191E2A] hover:text-[#E6E9F0]"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => applyNewLanguageFile(pendingModeSwitch)}
+                className="rounded-md border border-[#2A3142] bg-[#151923] px-3.5 py-1.5 text-xs font-medium text-[#CBD3E1] transition-colors hover:bg-[#1D2330]"
+              >
+                Discard &amp; New File
+              </button>
+              <button
+                onClick={() => {
+                  handleSave();
+                  applyNewLanguageFile(pendingModeSwitch);
+                }}
+                className="flex items-center gap-1.5 rounded-md bg-[#E5A034] px-3.5 py-1.5 text-xs font-semibold text-[#0B0D11] transition-colors hover:bg-[#F0B24C]"
+              >
+                <Save className="h-3.5 w-3.5" />
+                Save &amp; New File
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Subtle Toast Notification */}
