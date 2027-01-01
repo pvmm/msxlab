@@ -24,7 +24,7 @@ Write and run **MSX BASIC**, **Z80 Assembly**, and **C (SDCC)** programs directl
 ## Quick Start
 
 ```bash
-npm install
+npm install --legacy-peer-deps
 npm run dev
 ```
 
