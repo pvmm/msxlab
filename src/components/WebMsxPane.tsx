@@ -236,9 +236,9 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
       onToggleFullscreen();
     };
 
-    const iframeSrc = `/webmsx/frame.html?machine=${encodeURIComponent(machineKey)}&muted=${
-      settings.soundEnabled ? '0' : '1'
-    }&bar=${settings.showWmsxBar ? '1' : '0'}`;
+    const iframeSrc = `${import.meta.env.BASE_URL}webmsx/frame.html?machine=${encodeURIComponent(
+      machineKey
+    )}&muted=${settings.soundEnabled ? '0' : '1'}&bar=${settings.showWmsxBar ? '1' : '0'}`;
 
     const isFloating = dock === 'floating';
 

@@ -490,7 +490,8 @@ let cachedToolchain: ToolchainCache | null = null;
 let loadingPromise: Promise<ToolchainCache> | null = null;
 
 function sdccAssetUrl(path: string): string {
-  return new URL(`/sdcc/${path}`, window.location.origin).href;
+  const base = new URL(import.meta.env.BASE_URL, window.location.href);
+  return new URL(`sdcc/${path}`, base).href;
 }
 
 async function fetchBinary(path: string): Promise<ArrayBuffer> {
