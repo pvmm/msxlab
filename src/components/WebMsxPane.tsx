@@ -33,6 +33,7 @@ import {
 interface WmsxBridge {
   isReady: () => boolean;
   getMachine: () => string;
+  savePreferences?: () => void;
   focus: () => void;
   typeText: (text: string) => boolean;
   runBasic: (source: string, clearFirst?: boolean) => boolean;
@@ -215,6 +216,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
     // Reload iframe only when the user intentionally changes hardware generation (MSX1/2/2+/turbo R)
     useEffect(() => {
       if (settings.machine !== machineKey) {
+        getBridge()?.savePreferences?.();
         setReady(false);
         setPaused(false);
         setMachineKey(settings.machine);

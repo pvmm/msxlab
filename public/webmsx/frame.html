@@ -97,6 +97,25 @@
           document.body.classList.remove('hide-wmsx-bar');
         }
 
+        var EXTRA_PREFS_KEY = 'msxlab_wmsx_prefs_v1';
+
+        function loadExtraPrefs() {
+          try {
+            var raw = window.localStorage.getItem(EXTRA_PREFS_KEY);
+            return raw ? JSON.parse(raw) : {};
+          } catch (e) {
+            return {};
+          }
+        }
+
+        function writeExtraPrefs(prefs) {
+          try {
+            window.localStorage.setItem(EXTRA_PREFS_KEY, JSON.stringify(prefs));
+          } catch (e) {}
+        }
+
+        var savedPrefs = loadExtraPrefs();
+
         // Pre-configure WebMSX 6.0 before loading wmsx.js
         window.WMSX = {
           MACHINE: machine,
@@ -105,11 +124,11 @@
           FAST_BOOT: 1,
           SCREEN_ELEMENT_ID: 'wmsx-screen',
           SCREEN_CONTROL_BAR: showBar ? 1 : 0,
-          SCREEN_CRT_SCANLINES: crt,
+          SCREEN_CRT_SCANLINES: params.has('crt') ? crt : -1,
           SCREEN_FULLSCREEN_MODE: 2, // Full Windowed inside our iframe container
           SCREEN_RESIZE_DISABLED: false,
           SCREEN_DEFAULT_ASPECT: 1.14,
-          SCREEN_FILTER_MODE: 0,
+          SCREEN_FILTER_MODE: -3,
           VOL: muted ? 0 : 0.85,
           PRESETS: '',
           CARTRIDGE1_URL: '',
@@ -123,9 +142,19 @@
           SHOW_OSD_TIPS: false,
         };
 
+        if (typeof savedPrefs.joykeysMode === 'number') window.WMSX.JOYKEYS_MODE = savedPrefs.joykeysMode;
+        if (typeof savedPrefs.joysticksMode === 'number') window.WMSX.JOYSTICKS_MODE = savedPrefs.joysticksMode;
+        if (typeof savedPrefs.mouseMode === 'number') window.WMSX.MOUSE_MODE = savedPrefs.mouseMode;
+        if (typeof savedPrefs.z80ClockMode === 'number') window.WMSX.Z80_CLOCK_MODE = savedPrefs.z80ClockMode;
+        if (typeof savedPrefs.r800ClockMode === 'number') window.WMSX.R800_CLOCK_MODE = savedPrefs.r800ClockMode;
+        if (typeof savedPrefs.vdpClockMode === 'number') window.WMSX.VDP_CLOCK_MODE = savedPrefs.vdpClockMode;
+        if (typeof savedPrefs.spritesMode === 'number') window.WMSX.SPRITES_DEBUG_MODE = savedPrefs.spritesMode;
+
         var mutedState = muted;
         var pausedState = false;
         var speedFast = false;
+        var notifiedReady = false;
+        var saveTimer = null;
 
         function getRoom() {
           return window.WMSX && window.WMSX.room ? window.WMSX.room : null;
@@ -138,6 +167,116 @@
 
         function getControlsEnum() {
           return window.wmsx && window.wmsx.MachineControls ? window.wmsx.MachineControls : null;
+        }
+
+        function captureExtraPrefs() {
+          var room = getRoom();
+          if (!room || !room.machine || !room.controllersHub || !window.wmsx) return null;
+          var prev = loadExtraPrefs();
+          var next = { crtInit: true };
+          var ch = room.controllersHub;
+          var m = room.machine;
+          var MC = window.wmsx.MachineControls;
+          var PC = window.wmsx.PeripheralControls;
+
+          if (typeof ch.getSettingsState === 'function') {
+            var cs = ch.getSettingsState();
+            if (cs.joykeysModeDesc === 'SINGLE') next.joykeysMode = 0;
+            else if (cs.joykeysModeDesc === 'SINGLE (port 2)') next.joykeysMode = 1;
+            else if (cs.joykeysModeDesc === 'DUAL') next.joykeysMode = 2;
+            else if (cs.joykeysModeDesc === 'DUAL (swapped)') next.joykeysMode = 3;
+            else next.joykeysMode = -1;
+
+            if (cs.joysticksModeDesc === 'AUTO') next.joysticksMode = 0;
+            else if (cs.joysticksModeDesc === 'AUTO (swapped)') next.joysticksMode = 1;
+            else if (cs.joysticksModeDesc === 'DISABLED') next.joysticksMode = -1;
+            else if (typeof prev.joysticksMode === 'number') next.joysticksMode = prev.joysticksMode;
+
+            if (cs.mouseModeDesc === 'AUTO') next.mouseMode = 0;
+            else if (cs.mouseModeDesc === 'ENABLED') next.mouseMode = 1;
+            else if (cs.mouseModeDesc === 'ENABLED (port 2)') next.mouseMode = 2;
+            else next.mouseMode = -1;
+          }
+
+          if (PC && typeof ch.getControlReport === 'function') {
+            var tf = ch.getControlReport(PC.TURBO_FIRE_TOGGLE);
+            if (tf && tf.label) {
+              next.turboFire = tf.label === 'OFF' ? 0 : (parseInt(tf.label, 10) || 0);
+            }
+          }
+
+          if (typeof m.getZ80ClockMode === 'function') next.z80ClockMode = m.getZ80ClockMode();
+          if (typeof m.getR800ClockMode === 'function') next.r800ClockMode = m.getR800ClockMode();
+          if (typeof m.getVDPClockMode === 'function') next.vdpClockMode = m.getVDPClockMode();
+
+          if (MC && typeof m.getControlReport === 'function') {
+            var sp = m.getControlReport(MC.SPRITE_MODE);
+            if (sp && sp.label) {
+              next.spritesMode = sp.label === 'Unlimited' ? 1 : sp.label === 'No Collis.' ? 2 : sp.label === 'Both' ? 3 : 0;
+            }
+            var vs = m.getControlReport(MC.VIDEO_STANDARD);
+            if (vs && vs.label) {
+              next.videoStandard = vs.label;
+            }
+          }
+
+          return next;
+        }
+
+        function saveAllPrefs() {
+          if (!notifiedReady) return;
+          try {
+            if (window.WMSX && window.WMSX.userPreferences && typeof window.WMSX.userPreferences.save === 'function') {
+              window.WMSX.userPreferences.save();
+            }
+          } catch (e) {}
+          var next = captureExtraPrefs();
+          if (next) writeExtraPrefs(next);
+        }
+
+        function scheduleSavePrefs() {
+          if (!notifiedReady) return;
+          if (saveTimer) clearTimeout(saveTimer);
+          saveTimer = setTimeout(saveAllPrefs, 80);
+        }
+
+        function restorePostBootPrefs() {
+          var room = getRoom();
+          if (!room || !room.machine || !room.controllersHub || !window.wmsx) return;
+          var scr = room.screen;
+          var origShowOSD = scr && scr.showOSD;
+          if (scr) scr.showOSD = function () {};
+          try {
+            var PC = window.wmsx.PeripheralControls;
+            var MC = window.wmsx.MachineControls;
+            var ch = room.controllersHub;
+            var mc = room.machineControls;
+            var pc = room.peripheralControls;
+
+            // Keep MSXLab crisp pixel default on very first run while still persisting future CRT filter picks
+            if (!savedPrefs.crtInit && window.WMSX.userPreferences && window.WMSX.userPreferences.current && window.WMSX.userPreferences.current.crtFilter === -1 && pc && PC) {
+              pc.processControlActivated(PC.SCREEN_CRT_FILTER, false, false);
+            }
+
+            if (typeof savedPrefs.turboFire === 'number' && savedPrefs.turboFire > 0 && savedPrefs.turboFire <= 10 && typeof ch.toggleTurboFireSpeed === 'function' && PC) {
+              var targetTf = savedPrefs.turboFire + 'x';
+              for (var t = 0; t < 11; t++) {
+                var rep = ch.getControlReport(PC.TURBO_FIRE_TOGGLE);
+                if (rep && rep.label === targetTf) break;
+                ch.toggleTurboFireSpeed(false);
+              }
+            }
+
+            if ((savedPrefs.videoStandard === 'NTSC' || savedPrefs.videoStandard === 'PAL') && mc && MC && typeof room.machine.getControlReport === 'function') {
+              for (var v = 0; v < 3; v++) {
+                var vrep = room.machine.getControlReport(MC.VIDEO_STANDARD);
+                if (vrep && vrep.label === savedPrefs.videoStandard) break;
+                mc.processControlState(MC.VIDEO_STANDARD, true, false);
+              }
+            }
+          } finally {
+            if (scr && origShowOSD) scr.showOSD = origShowOSD;
+          }
         }
 
         function sendTypeString(text) {
@@ -178,6 +317,7 @@
         }
 
         function powerReset() {
+          saveAllPrefs();
           var mc = getMachineControls();
           var C = getControlsEnum();
           if (mc && C && C.POWER) {
@@ -199,14 +339,21 @@
           }
         }
 
+        document.addEventListener('mousedown', scheduleSavePrefs, true);
+        document.addEventListener('click', scheduleSavePrefs, true);
+        document.addEventListener('keydown', scheduleSavePrefs, true);
+        window.addEventListener('pagehide', saveAllPrefs);
+        window.addEventListener('beforeunload', saveAllPrefs);
+
         // Notify parent once WebMSX has booted
-        var notifiedReady = false;
         var readyCheck = setInterval(function () {
           var room = getRoom();
           if (room && room.machine && room.machine.powerIsOn) {
             if (!notifiedReady) {
-              notifiedReady = true;
               clearInterval(readyCheck);
+              restorePostBootPrefs();
+              notifiedReady = true;
+              saveAllPrefs();
               if (mutedState) applyMuted(true);
               window.dispatchEvent(new Event('resize'));
               try {
@@ -224,6 +371,9 @@
           },
           getMachine: function () {
             return machine;
+          },
+          savePreferences: function () {
+            saveAllPrefs();
           },
           focus: function () {
             var el = document.getElementById('wmsx-screen');
