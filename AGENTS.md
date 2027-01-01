@@ -20,11 +20,11 @@ Guidelines and technical invariants for coding agents and contributors working i
 | `src/components/WebMsxPane.tsx` | Draggable, resizable, dockable WebMSX 6.0 panel and collapsible console |
 | `src/components/DrawerViews.tsx` | `ExamplesView`, `SavedPensView`, and `ReferenceView` |
 | `src/editor/msxLanguages.ts` | CodeMirror 6 `StreamLanguage` grammars, Obsidian highlight style, and completion sources for MSX BASIC, Z80 ASM, and C |
-| `src/emulator/sdcc.ts` | Lazy-loaded SDCC 4.6.0 WASM compiler pipeline, `crt0` MSX ROM startup, `msx.h` virtual header, and `.ihx` → `.rom` linker |
+| `src/emulator/sdcc.ts` | Lazy-loaded SDCC 4.6.0 WASM compiler pipeline (`compileMsxCProject` for multi-file `.c`/`.h` builds), `crt0` MSX ROM startup, `msx.h` virtual header, and `.ihx` → `.rom` linker |
 | `src/emulator/z80.ts` | Built-in Z80 assembler (`assembleZ80`) producing padded 16KB MSX `.rom` images |
 | `src/emulator/basic.ts` | BASIC line renumbering utility (`renumberBasic`) |
-| `src/data/examples.ts` | Built-in `EXAMPLE_PENS` demos and `REFERENCE_ITEMS` docs |
-| `src/utils/storage.ts` | `localStorage` persistence (`msxlab_*`) and `#pen=...` URL hash encoder/decoder |
+| `src/data/examples.ts` | Built-in `EXAMPLE_PENS` demos (including multi-file C) and `REFERENCE_ITEMS` docs |
+| `src/utils/storage.ts` | `localStorage` persistence (`msxlab_*`), `#pen=...` URL hash encoder/decoder (supporting multi-file C `files`), and pure-TS `.zip` archive export (`createZipBlob`) |
 | `public/webmsx/` | Self-hosted WebMSX 6.0 (`wmsx.js` + `frame.html` exposing `window.MSXLAB_BRIDGE`) |
 | `public/sdcc/` | Self-hosted SDCC 4.6.0 WebAssembly binaries (`mcpp`, `sdcc`, `sdasz80`, `sdld`), `include/`, and `lib/z80/z80.lib` |
 | `.github/workflows/deploy.yml` | GitHub Actions build and deploy pipeline for GitHub Pages |
@@ -43,7 +43,7 @@ Note: `src/components/EmulatorPane.tsx` and the pure-JS VDP/PSG modules (`src/em
    - `StreamLanguage` token names must map to tags defined in `msxLabHighlightStyle` (e.g., `variableName.standard`, `variableName.special`, `keyword`, `typeName`, `meta`, `labelName`).
 4. **SDCC ABI & Runtime (`src/emulator/sdcc.ts`)**
    - Compiled C files target SDCC 4.x default `__sdcccall(1)` calling convention. Any assembly helper in `CRT0_SOURCE` taking stack arguments must perform callee stack cleanup before returning.
-   - `msx.h` and standard headers are written into Emscripten MEMFS at compile time; C inputs are normalized with a trailing newline before passing to `mcpp` to prevent EOF preprocessor warnings.
+   - `msx.h` and standard headers are written into Emscripten MEMFS under `/include`; project files are mounted under `/project/<path>` with `-I/project -I/include` so local headers and subdirectories resolve naturally and override built-ins if desired. C inputs are normalized with a trailing newline before passing to `mcpp` to prevent EOF preprocessor warnings.
    - `public/sdcc/` WASM artifacts must remain excluded from Vite bundling (`public/` static serving + `import(/* @vite-ignore */ ...)`).
 
 ## Verification

@@ -1,4 +1,4 @@
-import { EmulatorLayout, EmulatorSettings, PenMode, SavedPen } from '../types/msx';
+import { EmulatorLayout, EmulatorSettings, PenMode, ProjectFile, SavedPen } from '../types/msx';
 
 const PENS_KEY = 'msxlab_saved_pens_v1';
 const SETTINGS_KEY = 'msxlab_settings_v2';
@@ -90,6 +90,28 @@ export interface DraftData {
   title: string;
   mode: PenMode;
   code: string;
+  files?: ProjectFile[];
+  activeFile?: string;
+}
+
+function sanitizeFilesList(raw: unknown): ProjectFile[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const out: ProjectFile[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (
+      item &&
+      typeof item === 'object' &&
+      typeof (item as ProjectFile).name === 'string' &&
+      typeof (item as ProjectFile).content === 'string'
+    ) {
+      const clean = (item as ProjectFile).name.trim().replace(/^\/+/, '').replace(/\\/g, '/');
+      if (!clean || clean.includes('..') || seen.has(clean)) continue;
+      seen.add(clean);
+      out.push({ name: clean, content: (item as ProjectFile).content });
+    }
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 export function loadDraft(): DraftData | null {
@@ -98,10 +120,13 @@ export function loadDraft(): DraftData | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed.code === 'string') {
+      const files = sanitizeFilesList(parsed.files);
       return {
         title: typeof parsed.title === 'string' ? parsed.title : 'Untitled Pen',
         mode: parsed.mode === 'asm' || parsed.mode === 'c' ? parsed.mode : 'basic',
         code: parsed.code,
+        files,
+        activeFile: typeof parsed.activeFile === 'string' ? parsed.activeFile : undefined,
       };
     }
     return null;
@@ -120,7 +145,15 @@ export function saveDraft(draft: DraftData): void {
 
 // URL hash encoding for zero-backend instant sharing
 export function encodePenToHash(draft: DraftData): string {
-  const payload = JSON.stringify({ t: draft.title, m: draft.mode, c: draft.code });
+  const payloadObj: Record<string, unknown> = {
+    t: draft.title,
+    m: draft.mode,
+    c: draft.code,
+  };
+  if (draft.mode === 'c' && draft.files && draft.files.length > 0) {
+    payloadObj.f = draft.files.map((f) => ({ n: f.name, c: f.content }));
+  }
+  const payload = JSON.stringify(payloadObj);
   const bytes = new TextEncoder().encode(payload);
   let binary = '';
   for (let i = 0; i < bytes.length; i++) {
@@ -143,10 +176,18 @@ export function decodePenFromHash(): DraftData | null {
     }
     const json = JSON.parse(new TextDecoder().decode(bytes));
     if (json && typeof json.c === 'string') {
+      const mode: PenMode = json.m === 'asm' || json.m === 'c' ? json.m : 'basic';
+      let files: ProjectFile[] | undefined;
+      if (mode === 'c' && Array.isArray(json.f)) {
+        files = sanitizeFilesList(
+          json.f.map((item: { n?: unknown; c?: unknown }) => ({ name: item?.n, content: item?.c }))
+        );
+      }
       return {
         title: typeof json.t === 'string' ? json.t : 'Shared Pen',
-        mode: json.m === 'asm' || json.m === 'c' ? json.m : 'basic',
+        mode,
         code: json.c,
+        files,
       };
     }
     return null;
@@ -165,4 +206,102 @@ export function triggerDownload(filename: string, content: BlobPart, mime = 'tex
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
+}
+
+// Pure TypeScript uncompressed (STORE) ZIP builder for exporting multi-file C projects
+let crcTable: Uint32Array | null = null;
+
+function getCrcTable(): Uint32Array {
+  if (crcTable) return crcTable;
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    table[i] = c >>> 0;
+  }
+  crcTable = table;
+  return table;
+}
+
+function crc32(data: Uint8Array): number {
+  const table = getCrcTable();
+  let crc = 0xffffffff;
+  for (let i = 0; i < data.length; i++) {
+    crc = table[(crc ^ data[i]) & 0xff] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+export function createZipBlob(files: ProjectFile[]): Blob {
+  const enc = new TextEncoder();
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let offset = 0;
+
+  for (const file of files) {
+    const nameBytes = enc.encode(file.name);
+    const dataBytes = enc.encode(file.content);
+    const checksum = crc32(dataBytes);
+
+    // Local file header (30 bytes + name)
+    const localHeader = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(localHeader.buffer);
+    lv.setUint32(0, 0x04034b50, true); // local file header sig
+    lv.setUint16(4, 20, true); // version needed
+    lv.setUint16(6, 0x0800, true); // UTF-8 flag
+    lv.setUint16(8, 0, true); // STORE (no compression)
+    lv.setUint16(10, 0, true); // mod time
+    lv.setUint16(12, 0x21, true); // mod date
+    lv.setUint32(14, checksum, true);
+    lv.setUint32(18, dataBytes.length, true);
+    lv.setUint32(22, dataBytes.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    localHeader.set(nameBytes, 30);
+
+    // Central directory header (46 bytes + name)
+    const centralHeader = new Uint8Array(46 + nameBytes.length);
+    const cv = new DataView(centralHeader.buffer);
+    cv.setUint32(0, 0x02014b50, true); // central dir sig
+    cv.setUint16(4, 20, true); // version made by
+    cv.setUint16(6, 20, true); // version needed
+    cv.setUint16(8, 0x0800, true); // UTF-8 flag
+    cv.setUint16(10, 0, true); // STORE
+    cv.setUint16(12, 0, true);
+    cv.setUint16(14, 0x21, true);
+    cv.setUint32(16, checksum, true);
+    cv.setUint32(20, dataBytes.length, true);
+    cv.setUint32(24, dataBytes.length, true);
+    cv.setUint16(28, nameBytes.length, true);
+    cv.setUint16(30, 0, true);
+    cv.setUint16(32, 0, true);
+    cv.setUint16(34, 0, true);
+    cv.setUint16(36, 0, true);
+    cv.setUint32(38, 0, true);
+    cv.setUint32(42, offset, true);
+    centralHeader.set(nameBytes, 46);
+
+    localParts.push(localHeader, dataBytes);
+    centralParts.push(centralHeader);
+    offset += localHeader.length + dataBytes.length;
+  }
+
+  const centralSize = centralParts.reduce((acc, part) => acc + part.length, 0);
+  const endRecord = new Uint8Array(22);
+  const ev = new DataView(endRecord.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(4, 0, true);
+  ev.setUint16(6, 0, true);
+  ev.setUint16(8, files.length, true);
+  ev.setUint16(10, files.length, true);
+  ev.setUint32(12, centralSize, true);
+  ev.setUint32(16, offset, true);
+  ev.setUint16(20, 0, true);
+
+  const blobParts: BlobPart[] = [...localParts, ...centralParts, endRecord].map(
+    (part) => new Uint8Array(part)
+  );
+  return new Blob(blobParts, { type: 'application/zip' });
 }

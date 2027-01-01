@@ -6,10 +6,10 @@ MSXLab includes **SDCC 4.6.0** compiled to WebAssembly (`public/sdcc/`), allowin
 
 When you press **Run** or **Export → MSX Cartridge (.rom)** in **C (SDCC)** mode, `src/emulator/sdcc.ts` downloads and caches the WASM toolchain on first use, then executes four stages in Emscripten MEMFS:
 
-1. **`mcpp`** — Preprocesses `main.c` against bundled headers (`<stdint.h>`, `<stdbool.h>`, `<stddef.h>`, `<string.h>`, `<stdlib.h>`, `<limits.h>`, `<math.h>`, etc.) and the built-in `"msx.h"`.
-2. **`sdcc` (`-mz80 --c1mode --std-c11 --no-std-crt0 --opt-code-size`)** — Compiles preprocessed C into Z80 assembly.
-3. **`sdasz80`** — Assembles the generated Z80 assembly alongside the MSX cartridge startup file (`crt0.s`).
-4. **`sdld` + `z80.lib`** — Links `crt0.rel`, `main.rel`, and SDCC's Z80 runtime library into Intel HEX (`.ihx`), then converts it into a `0xFF`-padded **16KB** (or **32KB** / **48KB**) MSX `.rom` image.
+1. **`mcpp`** — Preprocesses each `.c` translation unit against `/project` (all files in your C project, including nested paths like `src/game.c` or `math/add.h`), bundled headers (`<stdint.h>`, `<stdbool.h>`, `<stddef.h>`, `<string.h>`, `<stdlib.h>`, `<limits.h>`, `<math.h>`, etc.), and the built-in `"msx.h"`.
+2. **`sdcc` (`-mz80 --c1mode --std-c11 --no-std-crt0 --opt-code-size`)** — Compiles each preprocessed `.c` file into Z80 assembly.
+3. **`sdasz80`** — Assembles each generated Z80 module alongside the MSX cartridge startup file (`crt0.s`).
+4. **`sdld` + `z80.lib`** — Links `crt0.rel`, every compiled `.rel` object, and SDCC's Z80 runtime library into Intel HEX (`.ihx`), then converts it into a `0xFF`-padded **16KB** (or **32KB** / **48KB**) MSX `.rom` image.
 
 ## Cartridge Memory Map (`crt0.s`)
 
@@ -71,7 +71,7 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 
 ## Compiling Exported `.c` Files Locally
 
-When you click **Export → Source file (`.c`)**, MSXLab downloads your C source file (for example, `program.c`). Because `msx.h` and `crt0.s` are injected automatically inside the browser, compiling that exported `.c` file locally on your computer requires **SDCC** plus the standalone runtime files in [`docs/sdk/`](./sdk/).
+When you click **Export → Current file**, MSXLab downloads the active `.c` or `.h` file. For multi-file C projects, click **Export → Project archive (`.zip`)** to download all project files with their directory layout preserved. Because `msx.h` and `crt0.s` are injected automatically inside the browser, compiling locally on your computer requires **SDCC** plus the standalone runtime files in [`docs/sdk/`](./sdk/).
 
 ### 1. Install SDCC (4.2 or newer)
 
@@ -83,7 +83,7 @@ When you click **Export → Source file (`.c`)**, MSXLab downloads your C source
 
 ### 2. Copy the MSXLab SDK Files
 
-Place [`docs/sdk/msx.h`](./sdk/msx.h) and [`docs/sdk/crt0.s`](./sdk/crt0.s) in the same directory as your exported `program.c`:
+Place [`docs/sdk/msx.h`](./sdk/msx.h) and [`docs/sdk/crt0.s`](./sdk/crt0.s) in the same directory as your exported source files:
 
 ```text
 my-msx-game/
@@ -92,18 +92,29 @@ my-msx-game/
 └── program.c
 ```
 
-### 3. Assemble `crt0.s` and Compile `program.c`
+### 3. Assemble `crt0.s` and Compile Your C Files
 
-Run `sdasz80` once on `crt0.s`, then compile and link with `sdcc`:
+Run `sdasz80` once on `crt0.s`, then compile and link your `.c` file into Intel HEX:
 
 ```bash
 # 1. Assemble the MSX cartridge header & BIOS wrappers
 sdasz80 -g -o crt0.rel crt0.s
 
-# 2. Compile and link your exported C file into an Intel HEX image
+# 2. Single-file project
 sdcc -mz80 --std-c11 --no-std-crt0 --opt-code-size -I. \
   --code-loc 0x4010 --data-loc 0xC000 \
   crt0.rel program.c -o program.ihx
+```
+
+For a **multi-file project** (for example `main.c`, `game.c`, and `audio.c`), compile each `.c` file into a `.rel` object with `-c`, then link them all together with `crt0.rel`:
+
+```bash
+sdcc -mz80 --std-c11 --opt-code-size -I. -c main.c -o main.rel
+sdcc -mz80 --std-c11 --opt-code-size -I. -c game.c -o game.rel
+sdcc -mz80 --std-c11 --opt-code-size -I. -c audio.c -o audio.rel
+
+sdcc -mz80 --no-std-crt0 --code-loc 0x4010 --data-loc 0xC000 \
+  crt0.rel main.rel game.rel audio.rel -o program.ihx
 ```
 
 If you are using SDCC 4.2–4.5 and want to be explicit about the calling convention, you can also pass `--sdcccall 1`.

@@ -29,11 +29,17 @@ export interface EmulatorLayout {
   minimized: boolean;
 }
 
+export interface ProjectFile {
+  name: string;
+  content: string;
+}
+
 export interface ConsoleEntry {
   id: number;
   kind: 'info' | 'output' | 'error' | 'system';
   message: string;
   line?: number;
+  file?: string;
   timestamp: string;
 }
 
@@ -55,6 +61,7 @@ export interface SavedPen {
   title: string;
   mode: PenMode;
   code: string;
+  files?: ProjectFile[];
   updatedAt: number;
   description?: string;
 }
@@ -68,6 +75,7 @@ export interface ExamplePen {
   description: string;
   controls?: string;
   code: string;
+  files?: ProjectFile[];
 }
 
 export interface SpriteEntry {

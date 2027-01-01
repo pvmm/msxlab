@@ -59,6 +59,12 @@ export const ExamplesView: React.FC<ExamplesViewProps> = ({ onLoadExample }) => 
                 <span className="font-mono">{ex.screenMode}</span>
                 <span aria-hidden="true">·</span>
                 <span>{ex.mode === 'asm' ? 'Z80 ASM' : ex.mode === 'c' ? 'C (SDCC)' : 'BASIC'}</span>
+                {ex.files && ex.files.length > 1 && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">{ex.files.length} files</span>
+                  </>
+                )}
               </div>
               <h2 className="mt-2 font-display text-lg font-semibold text-[#E6E9F0]">{ex.title}</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-[#8B95A8]">{ex.description}</p>
@@ -170,7 +176,11 @@ export const SavedPensView: React.FC<SavedPensViewProps> = ({
                 <div className="mt-0.5 flex items-center gap-2 text-xs text-[#6E7A91] tabular-nums">
                   <span>{pen.mode === 'asm' ? 'Z80 Assembly' : pen.mode === 'c' ? 'C (SDCC)' : 'MSX BASIC'}</span>
                   <span aria-hidden="true">·</span>
-                  <span>{pen.code.split('\n').length} lines</span>
+                  <span>
+                    {pen.files && pen.files.length > 1
+                      ? `${pen.files.length} files`
+                      : `${pen.code.split('\n').length} lines`}
+                  </span>
                   <span aria-hidden="true">·</span>
                   <span>{new Date(pen.updatedAt).toLocaleDateString()}</span>
                 </div>

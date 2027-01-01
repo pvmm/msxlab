@@ -1,4 +1,7 @@
+import { ProjectFile } from '../types/msx';
+
 export interface CCompileError {
+  file?: string;
   line: number;
   message: string;
 }
@@ -8,6 +11,7 @@ export interface CCompileResult {
   romBytes?: Uint8Array;
   ihx?: string;
   asm?: string;
+  fileCount: number;
   codeSize: number;
   romSize: number;
   dataSize: number;
@@ -591,31 +595,72 @@ export function isSdccLoaded(): boolean {
   return cachedToolchain !== null;
 }
 
-function parseLineDiagnostic(raw: string): { line: number; message: string; isWarning: boolean } {
+export function normalizeProjectPath(raw: string): string {
+  const parts = raw
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\/+/, '')
+    .split('/')
+    .filter((p) => p.length > 0 && p !== '.');
+  if (parts.some((p) => p === '..')) return '';
+  return parts.join('/');
+}
+
+export function isCSourceFile(filename: string): boolean {
+  return /\.c$/i.test(filename);
+}
+
+export function isHeaderFile(filename: string): boolean {
+  return /\.h$/i.test(filename);
+}
+
+function getDirname(path: string): string {
+  const idx = path.lastIndexOf('/');
+  return idx === -1 ? '' : path.slice(0, idx);
+}
+
+function parseLineDiagnostic(
+  raw: string,
+  fallbackFile: string
+): { file: string; line: number; message: string; isWarning: boolean } {
   const cleaned = raw.trim();
-  // Match "/main.c:12: error ..." or "main.c:12: warning ..."
-  const m1 = cleaned.match(/(?:\/?main\.c)[:(](\d+)(?:[,:]\d+)?[):]?\s*(.*)/i);
+  // Match "/project/src/foo.c:12: error ...", "/include/msx.h:4: ...", "foo.c:12: ..."
+  const m1 = cleaned.match(/^(?:\/(?:project|include)\/)?([A-Za-z0-9_./-]+\.[chCH])[:(](\d+)(?:[,:]\d+)?[):]?\s*(.*)/);
   if (m1) {
-    const line = parseInt(m1[1], 10);
-    const msg = m1[2] || cleaned;
+    const line = parseInt(m1[2], 10);
+    const msg = m1[3] || cleaned;
     return {
+      file: normalizeProjectPath(m1[1]) || fallbackFile,
       line: Number.isFinite(line) ? line : 1,
       message: msg,
       isWarning: /\bwarning\b/i.test(msg) && !/\berror\b/i.test(msg),
     };
   }
-  // Match mcpp style: "main.c", line 12: ...
-  const m2 = cleaned.match(/line\s+(\d+):\s*(.*)/i);
+  // Match mcpp style: "foo.c", line 12: ...
+  const m2 = cleaned.match(/"(?:\/(?:project|include)\/)?([^"]+\.[chCH])",\s*line\s+(\d+):\s*(.*)/i);
   if (m2) {
-    const line = parseInt(m2[1], 10);
-    const msg = m2[2] || cleaned;
+    const line = parseInt(m2[2], 10);
+    const msg = m2[3] || cleaned;
     return {
+      file: normalizeProjectPath(m2[1]) || fallbackFile,
+      line: Number.isFinite(line) ? line : 1,
+      message: msg,
+      isWarning: /\bwarning\b/i.test(msg) && !/\berror\b/i.test(msg),
+    };
+  }
+  const m3 = cleaned.match(/line\s+(\d+):\s*(.*)/i);
+  if (m3) {
+    const line = parseInt(m3[1], 10);
+    const msg = m3[2] || cleaned;
+    return {
+      file: fallbackFile,
       line: Number.isFinite(line) ? line : 1,
       message: msg,
       isWarning: /\bwarning\b/i.test(msg) && !/\berror\b/i.test(msg),
     };
   }
   return {
+    file: fallbackFile,
     line: 1,
     message: cleaned,
     isWarning: /\bwarning\b/i.test(cleaned) && !/\berror\b/i.test(cleaned),
@@ -690,8 +735,8 @@ function parseMapSizes(mapText: string): { codeSize: number; dataSize: number } 
   return { codeSize, dataSize };
 }
 
-export async function compileMsxC(
-  source: string,
+export async function compileMsxCProject(
+  inputFiles: ProjectFile[],
   options: CCompileOptions = {}
 ): Promise<CCompileResult> {
   const start = performance.now();
@@ -699,12 +744,41 @@ export async function compileMsxC(
   const errors: CCompileError[] = [];
   const warnings: string[] = [];
 
+  // Normalize paths and preserve unique project files
+  const files: ProjectFile[] = [];
+  const seenNames = new Set<string>();
+  for (const f of inputFiles) {
+    const name = normalizeProjectPath(f.name);
+    if (!name || seenNames.has(name)) continue;
+    seenNames.add(name);
+    files.push({
+      name,
+      content: f.content.endsWith('\n') ? f.content : `${f.content}\n`,
+    });
+  }
+
+  const cFiles = files.filter((f) => isCSourceFile(f.name));
+  if (cFiles.length === 0) {
+    return {
+      ok: false,
+      fileCount: 0,
+      codeSize: 0,
+      romSize: 0,
+      dataSize: 0,
+      durationMs: Math.round(performance.now() - start),
+      errors: [{ line: 1, message: 'No .c source files in project. Add at least one .c file.' }],
+      warnings,
+      logs,
+    };
+  }
+
   let tc: ToolchainCache;
   try {
     tc = await ensureToolchain(options.onProgress);
   } catch (err) {
     return {
       ok: false,
+      fileCount: cFiles.length,
       codeSize: 0,
       romSize: 0,
       dataSize: 0,
@@ -715,151 +789,183 @@ export async function compileMsxC(
     };
   }
 
-  // Stage 1: Preprocess with mcpp
-  options.onProgress?.('Preprocessing C source...');
-  const mcppErrs: string[] = [];
-  const mcpp = await tc.createMcpp({
-    wasmBinary: tc.wasm.mcpp.slice(0),
-    locateFile: (file: string) => sdccAssetUrl(file),
-    print: (line: string) => logs.push(line),
-    printErr: (line: string) => mcppErrs.push(line),
-  });
-
-  mcpp.FS.mkdirTree('/include/asm/default');
-  mcpp.FS.mkdirTree('/include/asm/z80');
-  for (const [name, data] of Object.entries(tc.headers)) {
-    mcpp.FS.writeFile(`/include/${name}`, data);
-  }
-  mcpp.FS.writeFile('/include/msx.h', MSX_H_SOURCE);
-  mcpp.FS.writeFile('/main.c', source.endsWith('\n') ? source : `${source}\n`);
-
-  const mcppExit = mcpp.callMain([
-    '-I/include',
-    '-D__SDCC=4_6_0',
-    '-D__SDCC_z80',
-    '-D__SDCC_CHAR_UNSIGNED',
-    '-D__STDC_VERSION__=201112L',
-    '/main.c',
-    '/main.i',
-  ]);
-
-  for (const raw of mcppErrs) {
-    if (!raw.trim()) continue;
-    const diag = parseLineDiagnostic(raw);
-    if (diag.isWarning && mcppExit === 0) {
-      warnings.push(`Line ${diag.line}: ${diag.message}`);
-    } else if (/error|fatal|not found|unterminated|illegal/i.test(raw) || mcppExit !== 0) {
-      errors.push({ line: diag.line, message: diag.message });
-    }
-  }
-
-  if (mcppExit !== 0) {
-    if (errors.length === 0) {
-      errors.push({ line: 1, message: 'Preprocessing failed.' });
-    }
-    return {
-      ok: false,
-      codeSize: 0,
-      romSize: 0,
-      dataSize: 0,
-      durationMs: Math.round(performance.now() - start),
-      errors,
-      warnings,
-      logs,
-    };
-  }
-
-  const preprocessed = mcpp.FS.readFile('/main.i', { encoding: 'utf8' }) as string;
-  const preBytes = new TextEncoder().encode(preprocessed);
-
-  // Stage 2: Compile C to Z80 assembly with SDCC 4.6.0
-  options.onProgress?.('Compiling C to Z80 assembly...');
-  const sdccErrs: string[] = [];
-  let stdinPos = 0;
-  const sdcc = await tc.createSdcc({
-    wasmBinary: tc.wasm.sdcc.slice(0),
-    locateFile: (file: string) => sdccAssetUrl(file),
-    stdin: () => (stdinPos < preBytes.length ? preBytes[stdinPos++] : null),
-    print: (line: string) => logs.push(line),
-    printErr: (line: string) => sdccErrs.push(line),
-  });
-
   const optFlag = options.optimize === 'speed' ? '--opt-code-speed' : '--opt-code-size';
-  const sdccExit = sdcc.callMain([
-    '-mz80',
-    '--c1mode',
-    '--std-c11',
-    '--no-std-crt0',
-    '--no-c-code-in-asm',
-    optFlag,
-    '-o',
-    '/main.asm',
-  ]);
+  const projectFileSet = new Set(files.map((f) => f.name));
+  const relObjects: Array<{ relPath: string; data: Uint8Array }> = [];
+  const asmChunks: string[] = [];
 
-  for (const raw of sdccErrs) {
-    if (!raw.trim()) continue;
-    const diag = parseLineDiagnostic(raw);
-    if (diag.isWarning) {
-      warnings.push(`Line ${diag.line}: ${diag.message}`);
-    } else if (/error|syntax|fatal|undefined/i.test(raw) || sdccExit !== 0) {
-      errors.push({ line: diag.line, message: diag.message });
+  for (let i = 0; i < cFiles.length; i++) {
+    const sourceFile = cFiles[i];
+    const relPath = `/unit_${i}.rel`;
+    const unitLabel = cFiles.length > 1 ? ` (${i + 1}/${cFiles.length})` : '';
+
+    // Stage 1: Preprocess with mcpp
+    options.onProgress?.(`Preprocessing ${sourceFile.name}${unitLabel}...`);
+    const mcppErrs: string[] = [];
+    const mcpp = await tc.createMcpp({
+      wasmBinary: tc.wasm.mcpp.slice(0),
+      locateFile: (file: string) => sdccAssetUrl(file),
+      print: (line: string) => logs.push(line),
+      printErr: (line: string) => mcppErrs.push(line),
+    });
+
+    mcpp.FS.mkdirTree('/include/asm/default');
+    mcpp.FS.mkdirTree('/include/asm/z80');
+    for (const [name, data] of Object.entries(tc.headers)) {
+      mcpp.FS.writeFile(`/include/${name}`, data);
     }
+    mcpp.FS.writeFile('/include/msx.h', MSX_H_SOURCE);
+
+    mcpp.FS.mkdirTree('/project');
+    for (const projFile of files) {
+      const dir = getDirname(projFile.name);
+      if (dir) {
+        mcpp.FS.mkdirTree(`/project/${dir}`);
+      }
+      mcpp.FS.writeFile(`/project/${projFile.name}`, projFile.content);
+    }
+
+    const mcppExit = mcpp.callMain([
+      '-I/project',
+      '-I/include',
+      '-D__SDCC=4_6_0',
+      '-D__SDCC_z80',
+      '-D__SDCC_CHAR_UNSIGNED',
+      '-D__STDC_VERSION__=201112L',
+      `/project/${sourceFile.name}`,
+      '/out.i',
+    ]);
+
+    for (const raw of mcppErrs) {
+      if (!raw.trim()) continue;
+      const diag = parseLineDiagnostic(raw, sourceFile.name);
+      const diagFile = projectFileSet.has(diag.file) ? diag.file : sourceFile.name;
+      if (diag.isWarning && mcppExit === 0) {
+        warnings.push(`${diagFile}:${diag.line}: ${diag.message}`);
+      } else if (/error|fatal|not found|unterminated|illegal/i.test(raw) || mcppExit !== 0) {
+        errors.push({ file: diagFile, line: diag.line, message: diag.message });
+      }
+    }
+
+    if (mcppExit !== 0) {
+      if (errors.length === 0) {
+        errors.push({ file: sourceFile.name, line: 1, message: `Preprocessing ${sourceFile.name} failed.` });
+      }
+      return {
+        ok: false,
+        fileCount: cFiles.length,
+        codeSize: 0,
+        romSize: 0,
+        dataSize: 0,
+        durationMs: Math.round(performance.now() - start),
+        errors,
+        warnings,
+        logs,
+      };
+    }
+
+    const preprocessed = mcpp.FS.readFile('/out.i', { encoding: 'utf8' }) as string;
+    const preBytes = new TextEncoder().encode(preprocessed);
+
+    // Stage 2: Compile C to Z80 assembly with SDCC 4.6.0
+    options.onProgress?.(`Compiling ${sourceFile.name}${unitLabel}...`);
+    const sdccErrs: string[] = [];
+    let stdinPos = 0;
+    const sdcc = await tc.createSdcc({
+      wasmBinary: tc.wasm.sdcc.slice(0),
+      locateFile: (file: string) => sdccAssetUrl(file),
+      stdin: () => (stdinPos < preBytes.length ? preBytes[stdinPos++] : null),
+      print: (line: string) => logs.push(line),
+      printErr: (line: string) => sdccErrs.push(line),
+    });
+
+    const sdccExit = sdcc.callMain([
+      '-mz80',
+      '--c1mode',
+      '--std-c11',
+      '--no-std-crt0',
+      '--no-c-code-in-asm',
+      optFlag,
+      '-o',
+      '/out.asm',
+    ]);
+
+    for (const raw of sdccErrs) {
+      if (!raw.trim()) continue;
+      const diag = parseLineDiagnostic(raw, sourceFile.name);
+      const diagFile = projectFileSet.has(diag.file) ? diag.file : sourceFile.name;
+      if (diag.isWarning) {
+        warnings.push(`${diagFile}:${diag.line}: ${diag.message}`);
+      } else if (/error|syntax|fatal|undefined/i.test(raw) || sdccExit !== 0) {
+        errors.push({ file: diagFile, line: diag.line, message: diag.message });
+      }
+    }
+
+    if (sdccExit !== 0) {
+      if (errors.length === 0) {
+        errors.push({ file: sourceFile.name, line: 1, message: `Compiling ${sourceFile.name} failed.` });
+      }
+      return {
+        ok: false,
+        fileCount: cFiles.length,
+        codeSize: 0,
+        romSize: 0,
+        dataSize: 0,
+        durationMs: Math.round(performance.now() - start),
+        errors,
+        warnings,
+        logs,
+      };
+    }
+
+    const asm = sdcc.FS.readFile('/out.asm', { encoding: 'utf8' }) as string;
+    asmChunks.push(`; === ${sourceFile.name} ===\n${asm}`);
+
+    // Stage 3: Assemble Z80 assembly with sdasz80
+    options.onProgress?.(`Assembling ${sourceFile.name}${unitLabel}...`);
+    const asErrs: string[] = [];
+    const asMod = await tc.createSdasz80({
+      wasmBinary: tc.wasm.sdasz80.slice(0),
+      locateFile: (file: string) => sdccAssetUrl(file),
+      print: (line: string) => logs.push(line),
+      printErr: (line: string) => asErrs.push(line),
+    });
+
+    asMod.FS.writeFile('/out.asm', asm);
+    const asExit = asMod.callMain(['-g', '-o', relPath, '/out.asm']);
+    if (asExit !== 0) {
+      for (const raw of asErrs) {
+        if (raw.trim()) errors.push({ file: sourceFile.name, line: 1, message: raw.trim() });
+      }
+      if (errors.length === 0) {
+        errors.push({ file: sourceFile.name, line: 1, message: `Assembling ${sourceFile.name} failed.` });
+      }
+      return {
+        ok: false,
+        asm: asmChunks.join('\n'),
+        fileCount: cFiles.length,
+        codeSize: 0,
+        romSize: 0,
+        dataSize: 0,
+        durationMs: Math.round(performance.now() - start),
+        errors,
+        warnings,
+        logs,
+      };
+    }
+
+    relObjects.push({
+      relPath,
+      data: new Uint8Array(asMod.FS.readFile(relPath) as Uint8Array),
+    });
   }
 
-  if (sdccExit !== 0) {
-    if (errors.length === 0) {
-      errors.push({ line: 1, message: 'C compilation failed.' });
-    }
-    return {
-      ok: false,
-      codeSize: 0,
-      romSize: 0,
-      dataSize: 0,
-      durationMs: Math.round(performance.now() - start),
-      errors,
-      warnings,
-      logs,
-    };
-  }
-
-  const asm = sdcc.FS.readFile('/main.asm', { encoding: 'utf8' }) as string;
-
-  // Stage 3: Assemble Z80 assembly with sdasz80
-  options.onProgress?.('Assembling Z80 object...');
-  const asErrs: string[] = [];
-  const asMod = await tc.createSdasz80({
-    wasmBinary: tc.wasm.sdasz80.slice(0),
-    locateFile: (file: string) => sdccAssetUrl(file),
-    print: (line: string) => logs.push(line),
-    printErr: (line: string) => asErrs.push(line),
-  });
-
-  asMod.FS.writeFile('/main.asm', asm);
-  const asExit = asMod.callMain(['-g', '-o', '/main.rel', '/main.asm']);
-  if (asExit !== 0) {
-    for (const raw of asErrs) {
-      if (raw.trim()) errors.push({ line: 1, message: raw.trim() });
-    }
-    if (errors.length === 0) {
-      errors.push({ line: 1, message: 'Assembly stage failed.' });
-    }
-    return {
-      ok: false,
-      asm,
-      codeSize: 0,
-      romSize: 0,
-      dataSize: 0,
-      durationMs: Math.round(performance.now() - start),
-      errors,
-      warnings,
-      logs,
-    };
-  }
-
-  const mainRel = asMod.FS.readFile('/main.rel') as Uint8Array;
-
-  // Stage 4: Link MSX ROM with sdld
-  options.onProgress?.('Linking MSX ROM cartridge...');
+  // Stage 4: Link all compiled object files into MSX ROM with sdld
+  options.onProgress?.(
+    cFiles.length > 1
+      ? `Linking ${cFiles.length} object files into MSX ROM...`
+      : 'Linking MSX ROM cartridge...'
+  );
   const ldErrs: string[] = [];
   const ldMod = await tc.createSdldz80({
     wasmBinary: tc.wasm.sdld.slice(0),
@@ -871,19 +977,22 @@ export async function compileMsxC(
   ldMod.FS.mkdirTree('/lib');
   ldMod.FS.writeFile('/lib/z80.lib', tc.z80Lib);
   ldMod.FS.writeFile('/crt0.rel', tc.crt0Rel);
-  ldMod.FS.writeFile('/main.rel', mainRel);
+  for (const obj of relObjects) {
+    ldMod.FS.writeFile(obj.relPath, obj.data);
+  }
 
-  const linkScript = [
-    '-mjwx',
-    '-i /main.ihx',
-    '-b _CODE=0x4010',
-    '-b _DATA=0xC000',
-    '-k /lib',
-    '-l z80.lib',
-    '/crt0.rel',
-    '/main.rel',
-    '-e',
-  ].join('\n') + '\n';
+  const linkScript =
+    [
+      '-mjwx',
+      '-i /main.ihx',
+      '-b _CODE=0x4010',
+      '-b _DATA=0xC000',
+      '-k /lib',
+      '-l z80.lib',
+      '/crt0.rel',
+      ...relObjects.map((o) => o.relPath),
+      '-e',
+    ].join('\n') + '\n';
   ldMod.FS.writeFile('/link.lk', linkScript);
 
   const ldExit = ldMod.callMain(['-nf', '/link.lk']);
@@ -897,7 +1006,8 @@ export async function compileMsxC(
     }
     return {
       ok: false,
-      asm,
+      asm: asmChunks.join('\n'),
+      fileCount: cFiles.length,
       codeSize: 0,
       romSize: 0,
       dataSize: 0,
@@ -927,7 +1037,8 @@ export async function compileMsxC(
     ok: true,
     romBytes,
     ihx,
-    asm,
+    asm: asmChunks.join('\n'),
+    fileCount: cFiles.length,
     codeSize: codeSize || maxOffset,
     romSize: romBytes.length,
     dataSize,
@@ -936,4 +1047,11 @@ export async function compileMsxC(
     warnings,
     logs,
   };
+}
+
+export async function compileMsxC(
+  source: string,
+  options: CCompileOptions = {}
+): Promise<CCompileResult> {
+  return compileMsxCProject([{ name: 'main.c', content: source }], options);
 }

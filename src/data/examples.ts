@@ -412,39 +412,16 @@ void main(void) {
     mode: 'c',
     category: 'C (SDCC)',
     screenMode: 'SCREEN 1',
-    description: 'Fast 60fps C game compiled to Z80 ROM using direct VRAM writes (msx_wrtvrm), PSG sound effects, and joystick input.',
+    description: 'Multi-file 60fps C game (main.c, game.h/c, audio.h/c) compiled to Z80 ROM using direct VRAM writes, PSG sound effects, and joystick input.',
     controls: 'Arrow keys to move ship · Space to restart',
     code: `#include <stdint.h>
 #include "msx.h"
-
-#define NAMETABLE 0x1800
-#define W 32
-#define H 24
-
-static uint16_t rng_state = 0xACE1;
-
-static uint8_t next_rand(void) {
-    rng_state ^= rng_state << 7;
-    rng_state ^= rng_state >> 9;
-    rng_state ^= rng_state << 8;
-    return (uint8_t)(rng_state & 0xFF);
-}
-
-static void put_tile(uint8_t x, uint8_t y, uint8_t ch) {
-    msx_wrtvrm(NAMETABLE + (uint16_t)y * W + x, ch);
-}
-
-static void play_tick(uint8_t period, uint8_t vol) {
-    msx_wrtpsg(0, period);
-    msx_wrtpsg(1, 0);
-    msx_wrtpsg(7, 0x3E);
-    msx_wrtpsg(8, vol);
-}
+#include "game.h"
+#include "audio.h"
 
 void main(void) {
-    uint8_t px, rock_x[6], rock_y[6];
-    uint8_t tick, i, dir, alive;
-    uint16_t score;
+    GameState game;
+    uint8_t alive;
 
     msx_chgmod(1);
     msx_color(MSX_WHITE, MSX_BLACK, MSX_BLACK);
@@ -452,56 +429,13 @@ void main(void) {
 
     while (1) {
         msx_cls();
-        px = 16;
-        score = 0;
-        tick = 0;
-        alive = 1;
-
-        for (i = 0; i < 6; i++) {
-            rock_x[i] = (next_rand() % (W - 2)) + 1;
-            rock_y[i] = (uint8_t)(2 + i * 3);
-        }
-
+        game_init(&game);
         msx_beep();
+        alive = 1;
 
         while (alive) {
             msx_wait_vblank();
-            tick++;
-
-            /* Erase old ship */
-            put_tile(px, 21, ' ');
-
-            dir = msx_gtstck(0);
-            if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
-                if (px > 1) px--;
-            } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
-                if (px < W - 2) px++;
-            }
-
-            /* Draw ship */
-            put_tile(px, 21, '^');
-
-            /* Advance asteroids every 3 frames */
-            if ((tick % 3) == 0) {
-                play_tick(0, 0);
-                for (i = 0; i < 6; i++) {
-                    put_tile(rock_x[i], rock_y[i], ' ');
-                    rock_y[i]++;
-                    if (rock_y[i] >= H - 1) {
-                        rock_y[i] = 2;
-                        rock_x[i] = (next_rand() % (W - 2)) + 1;
-                        score++;
-                        play_tick(90, 6);
-                    }
-                    put_tile(rock_x[i], rock_y[i], '*');
-                    if (rock_y[i] == 21 && rock_x[i] == px) {
-                        alive = 0;
-                    }
-                }
-                msx_posit(2, 1);
-                msx_print("SCORE ");
-                msx_print_u16(score);
-            }
+            alive = game_step(&game);
         }
 
         play_tick(0, 0);
@@ -519,6 +453,174 @@ void main(void) {
         }
     }
 }`,
+    files: [
+      {
+        name: 'main.c',
+        content: `#include <stdint.h>
+#include "msx.h"
+#include "game.h"
+#include "audio.h"
+
+void main(void) {
+    GameState game;
+    uint8_t alive;
+
+    msx_chgmod(1);
+    msx_color(MSX_WHITE, MSX_BLACK, MSX_BLACK);
+    msx_gicini();
+
+    while (1) {
+        msx_cls();
+        game_init(&game);
+        msx_beep();
+        alive = 1;
+
+        while (alive) {
+            msx_wait_vblank();
+            alive = game_step(&game);
+        }
+
+        play_tick(0, 0);
+        msx_beep();
+        msx_posit(11, 11);
+        msx_print("GAME OVER");
+        msx_posit(7, 13);
+        msx_print("PRESS SPACE KEY");
+
+        while (!msx_gttrig(0)) {
+            msx_wait_vblank();
+        }
+        while (msx_gttrig(0)) {
+            msx_wait_vblank();
+        }
+    }
+}`,
+      },
+      {
+        name: 'game.h',
+        content: `#ifndef GAME_H
+#define GAME_H
+
+#include <stdint.h>
+
+#define NAMETABLE 0x1800
+#define FIELD_W   32
+#define FIELD_H   24
+#define ROCK_COUNT 6
+
+typedef struct {
+    uint8_t px;
+    uint8_t rock_x[ROCK_COUNT];
+    uint8_t rock_y[ROCK_COUNT];
+    uint8_t tick;
+    uint16_t score;
+} GameState;
+
+void game_init(GameState *g);
+uint8_t game_step(GameState *g);
+
+#endif
+`,
+      },
+      {
+        name: 'game.c',
+        content: `#include <stdint.h>
+#include "msx.h"
+#include "game.h"
+#include "audio.h"
+
+static uint16_t rng_state = 0xACE1;
+
+static uint8_t next_rand(void) {
+    rng_state ^= rng_state << 7;
+    rng_state ^= rng_state >> 9;
+    rng_state ^= rng_state << 8;
+    return (uint8_t)(rng_state & 0xFF);
+}
+
+static void put_tile(uint8_t x, uint8_t y, uint8_t ch) {
+    msx_wrtvrm(NAMETABLE + (uint16_t)y * FIELD_W + x, ch);
+}
+
+void game_init(GameState *g) {
+    uint8_t i;
+    g->px = 16;
+    g->score = 0;
+    g->tick = 0;
+
+    for (i = 0; i < ROCK_COUNT; i++) {
+        g->rock_x[i] = (next_rand() % (FIELD_W - 2)) + 1;
+        g->rock_y[i] = (uint8_t)(2 + i * 3);
+    }
+}
+
+uint8_t game_step(GameState *g) {
+    uint8_t dir, i, alive = 1;
+
+    g->tick++;
+    put_tile(g->px, 21, ' ');
+
+    dir = msx_gtstck(0);
+    if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
+        if (g->px > 1) g->px--;
+    } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
+        if (g->px < FIELD_W - 2) g->px++;
+    }
+
+    put_tile(g->px, 21, '^');
+
+    if ((g->tick % 3) == 0) {
+        play_tick(0, 0);
+        for (i = 0; i < ROCK_COUNT; i++) {
+            put_tile(g->rock_x[i], g->rock_y[i], ' ');
+            g->rock_y[i]++;
+            if (g->rock_y[i] >= FIELD_H - 1) {
+                g->rock_y[i] = 2;
+                g->rock_x[i] = (next_rand() % (FIELD_W - 2)) + 1;
+                g->score++;
+                play_tick(90, 6);
+            }
+            put_tile(g->rock_x[i], g->rock_y[i], '*');
+            if (g->rock_y[i] == 21 && g->rock_x[i] == g->px) {
+                alive = 0;
+            }
+        }
+        msx_posit(2, 1);
+        msx_print("SCORE ");
+        msx_print_u16(g->score);
+    }
+
+    return alive;
+}
+`,
+      },
+      {
+        name: 'audio.h',
+        content: `#ifndef AUDIO_H
+#define AUDIO_H
+
+#include <stdint.h>
+
+void play_tick(uint8_t period, uint8_t vol);
+
+#endif
+`,
+      },
+      {
+        name: 'audio.c',
+        content: `#include <stdint.h>
+#include "msx.h"
+#include "audio.h"
+
+void play_tick(uint8_t period, uint8_t vol) {
+    msx_wrtpsg(0, period);
+    msx_wrtpsg(1, 0);
+    msx_wrtpsg(7, 0x3E);
+    msx_wrtpsg(8, vol);
+}
+`,
+      },
+    ],
   },
 ];
 

@@ -75,7 +75,7 @@ interface WebMsxPaneProps {
   onStartDrag: (e: React.PointerEvent) => void;
   onStartResize: (e: React.PointerEvent) => void;
   onClearConsole: () => void;
-  onJumpToLine: (line: number) => void;
+  onJumpToLine: (line: number, file?: string) => void;
   onReady: (machine: MsxMachine) => void;
   onLoadMediaFile: (file: File) => void;
   onScreenshot: () => void;
@@ -514,7 +514,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                         <span className="shrink-0 tabular-nums text-[#454D5E]">{entry.timestamp}</span>
                         {entry.line !== undefined ? (
                           <button
-                            onClick={() => onJumpToLine(entry.line!)}
+                            onClick={() => onJumpToLine(entry.line!, entry.file)}
                             className="text-left text-red-400 underline-offset-2 hover:underline"
                           >
                             {entry.message}
