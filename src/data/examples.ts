@@ -1215,7 +1215,7 @@ void main(void) {
 #define SKY_LINES       96
 #define ROAD_LINES      116     /* y = 96..211 */
 #define SCREEN_BYTES    128     /* 256 px / 2 pixels per byte */
-#define MAX_CURVE       56
+#define CURVE_STEPS     18      /* -18..+18 curvature steps (step = 3 px -> -54..+54) */
 
 /* SCREEN 5 default Sprite Mode 2 VRAM layout (Page 0) */
 #define VRAM_SPR_COL    0x7400
@@ -1226,8 +1226,9 @@ void main(void) {
 static uint8_t curve_weight[ROAD_LINES];
 static uint8_t curve_dw[ROAD_LINES];
 
-/* Interleaved [R#26, R#27] pairs per road scanline for fast HBLANK burst */
-static uint8_t road_regs[ROAD_LINES * 2];
+/* Precomputed lookup table of [R#26, R#27] pairs for every road curvature */
+static uint8_t road_lut[CURVE_STEPS * 2 + 1][ROAD_LINES * 2];
+static const uint8_t *road_ptr;
 
 /* Sky parallax scroll registers (moves opposite to road curve) */
 static uint8_t sky_r26 = 0;
@@ -1269,6 +1270,59 @@ static const uint8_t car_trim_col[16] = {
     0, 0, 0, 0, 7, 7, 0, 0,
     0, 11, 7, 0, 7, 0, 0, 0
 };
+
+/* Tiny single-sprite traffic car patterns (far 8x8, mid 12x10, near 16x14 screen px) */
+static const uint8_t mini_far_pat[32] = {
+    /* Top-left 8x8 */
+    0x01, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00,
+    /* Bottom-left 8x8 */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    /* Top-right 8x8 */
+    0x80, 0xC0, 0xC0, 0xC0, 0x00, 0x00, 0x00, 0x00,
+    /* Bottom-right 8x8 */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+
+static const uint8_t mini_mid_pat[32] = {
+    /* Top-left 8x8 */
+    0x03, 0x07, 0x07, 0x07, 0x06, 0x00, 0x00, 0x00,
+    /* Bottom-left 8x8 */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    /* Top-right 8x8 */
+    0xC0, 0xE0, 0xE0, 0xE0, 0x60, 0x00, 0x00, 0x00,
+    /* Bottom-right 8x8 */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+
+static const uint8_t mini_near_pat[32] = {
+    /* Top-left 8x8 */
+    0x03, 0x07, 0x0F, 0x0F, 0x0F, 0x0C, 0x0C, 0x00,
+    /* Bottom-left 8x8 */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    /* Top-right 8x8 */
+    0xC0, 0xE0, 0xF0, 0xF0, 0xF0, 0x30, 0x30, 0x00,
+    /* Bottom-right 8x8 */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+};
+
+#define NUM_TRAFFIC 4
+
+/* Static non-cycling colors for planes 2..5 (indices 1,4,5,7,11) */
+static const uint8_t traffic_col[NUM_TRAFFIC][16] = {
+    { 11, 5, 11, 11, 11, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, /* Yellow + Cyan */
+    {  4, 7,  4,  4,  4, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, /* Blue + White */
+    {  7, 5,  7,  7,  7, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, /* White + Cyan */
+    { 11, 7, 11, 11, 11, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 }  /* Yellow + White */
+};
+
+static uint8_t tr_active[NUM_TRAFFIC];
+static uint8_t tr_wait[NUM_TRAFFIC];
+static int8_t  tr_side[NUM_TRAFFIC];
+static uint8_t tr_lane[NUM_TRAFFIC];
+static uint16_t tr_z[NUM_TRAFFIC];
+static uint8_t tr_spd[NUM_TRAFFIC];
+static uint8_t traffic_sat[NUM_TRAFFIC * 4];
+static uint16_t rng_state = 0x5A3D;
 
 /* 4x4 Bayer ordered dithering threshold matrix (0..15) */
 static const uint8_t bayer4[4][4] = {
@@ -1630,26 +1684,28 @@ static void draw_scene(void) {
 }
 
 /*
- * Fast zero-multiply Z80 assembly scroll table builder (~4.6 ms for 116 lines,
- * easily fitting inside the ~7.9 ms NTSC VBLANK + sky window).
+ * Startup lookup-table builder for a single road curvature.
  * Walks bottom-to-top using precomputed quadratic weight deltas (0..3)
  * and encodes signed horizontal shift dx into V9958 R#26/R#27.
- * Must be called with interrupts disabled (after prepare_raster_frame()).
  */
-static void compute_scroll_tables(int16_t curve) __naked {
+static void compute_scroll_tables_to(int16_t curve, uint8_t *dst) __naked {
 #pragma save
 #pragma disable_warning 85
     (void)curve;
+    (void)dst;
 #pragma restore
 __asm
-    ; __sdcccall(1): HL = curve (signed 16-bit in -56..+56)
-    ld   b, h                   ; BC = curve
-    ld   c, l
-    ld   hl, #0                 ; HL = acc = 0
-    exx
-    ld   hl, #(_curve_dw + 115) ; alt HL = &curve_dw[115] (walks backward)
-    ld   de, #(_road_regs + 231); alt DE = &road_regs[2*115 + 1] (walks backward)
-    ld   b, #116                ; alt B  = 116 road scanlines
+    ; __sdcccall(1): HL = curve (-54..+54), DE = dst (232 bytes)
+    push hl                     ; save curve
+    ld   hl, #231
+    add  hl, de
+    ex   de, hl                 ; DE = dst + 231 (walks backward)
+    ld   hl, #(_curve_dw + 115) ; HL = &curve_dw[115] (walks backward)
+    ld   b, #116                ; B  = 116 road scanlines
+    exx                         ; move HL, DE, B to alt bank
+    pop  bc                     ; main BC = curve
+    ld   hl, #0                 ; main HL = acc = 0
+    exx                         ; enter alt bank for loop start
 90100$:
     ld   a, (hl)                ;  7T: wdiff (0..3)
     dec  hl                     ;  6T
@@ -1687,6 +1743,13 @@ __asm
 __endasm;
 }
 
+static uint8_t next_rand(void) {
+    rng_state ^= (uint16_t)(rng_state << 7);
+    rng_state ^= (uint16_t)(rng_state >> 9);
+    rng_state ^= (uint16_t)(rng_state << 8);
+    return (uint8_t)(rng_state & 0xFF);
+}
+
 static void init_car_sprite(void) {
     uint8_t sat[8];
     uint8_t p;
@@ -1695,16 +1758,33 @@ static void init_car_sprite(void) {
     vdp_fill16(VRAM_SPR_COL,  512, 0x00);
     vdp_fill16(VRAM_SPR_PAT, 2048, 0x00);
     vdp_fill16(VRAM_SPR_ATTR, 128, 0x00);
-    for (p = 2; p < 32; p++) {
+    /* Planes 2..5 use 0xD4 (hidden when idle); planes 6..31 terminate at Y=0xD8 */
+    for (p = 2; p < 2 + NUM_TRAFFIC; p++) {
+        vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD4);
+    }
+    for (p = 2 + NUM_TRAFFIC; p < 32; p++) {
         vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD8);
     }
 
-    msx_ldirvm(VRAM_SPR_PAT,      car_body_pat, 32);
-    msx_ldirvm(VRAM_SPR_PAT + 32, car_trim_pat, 32);
+    msx_ldirvm(VRAM_SPR_PAT,       car_body_pat, 32);
+    msx_ldirvm(VRAM_SPR_PAT + 32,  car_trim_pat, 32);
+    msx_ldirvm(VRAM_SPR_PAT + 64,  mini_far_pat, 32);
+    msx_ldirvm(VRAM_SPR_PAT + 96,  mini_mid_pat, 32);
+    msx_ldirvm(VRAM_SPR_PAT + 128, mini_near_pat, 32);
+
     msx_ldirvm(VRAM_SPR_COL,      car_trim_col, 16);
     msx_ldirvm(VRAM_SPR_COL + 16, car_body_col, 16);
+    for (p = 0; p < NUM_TRAFFIC; p++) {
+        msx_ldirvm((uint16_t)(VRAM_SPR_COL + (uint16_t)(p + 2) * 16), traffic_col[p], 16);
+        tr_active[p] = 0;
+        tr_wait[p] = (uint8_t)(4 + p * 18);
+        traffic_sat[p * 4]     = 0xD4;
+        traffic_sat[p * 4 + 1] = 0;
+        traffic_sat[p * 4 + 2] = 8;
+        traffic_sat[p * 4 + 3] = 0;
+    }
 
-    /* Plane 0 = trim overlay, plane 1 = red body (planes 2..31 disabled at Y=0xD8) */
+    /* Plane 0 = trim overlay, plane 1 = red body (planes 2..5 = passing cars) */
     sat[0] = 171; sat[1] = 112; sat[2] = 4; sat[3] = 0;
     sat[4] = 171; sat[5] = 112; sat[6] = 0; sat[7] = 0;
     msx_ldirvm(VRAM_SPR_ATTR, sat, 8);
@@ -1713,6 +1793,117 @@ static void init_car_sprite(void) {
 static void move_car(uint8_t x) {
     vdp_poke(VRAM_SPR_ATTR + 1, x);
     vdp_poke(VRAM_SPR_ATTR + 5, x);
+}
+
+/* Fast signed (curve * w) >> 7 helper in Z80 asm (avoids __mulint overhead) */
+static int8_t mul_curve_w(int8_t c, uint8_t w) __naked {
+#pragma save
+#pragma disable_warning 85
+    (void)c;
+    (void)w;
+#pragma restore
+__asm
+    ; __sdcccall(1): A = c (-56..+56), L = w (0..127) -> returns A = (c * w) >> 7
+    or   a
+    ret  z
+    ld   e, a                   ; save sign in E (bit 7)
+    jp   p, 90301$
+    neg                         ; A = |c| (1..56)
+90301$:
+    ld   d, a                   ; D = |c|
+    ld   a, l                   ; A = w (0..127)
+    or   a
+    ret  z
+    add  a, a                   ; shift bit 6 of w into bit 7
+    ld   c, a
+    ld   hl, #0
+    ld   b, #7
+90302$:
+    add  hl, hl
+    sla  c
+    jr   nc, 90303$
+    ld   a, l
+    add  a, d
+    ld   l, a
+    jr   nc, 90303$
+    inc  h
+90303$:
+    djnz 90302$
+    add  hl, hl                 ; H = (|c| * w) >> 7
+    ld   a, h
+    bit  7, e
+    ret  z
+    neg
+    ret
+__endasm;
+}
+
+static void update_traffic(int8_t curve) {
+    uint8_t i;
+    uint8_t idx = 0;
+    for (i = 0; i < NUM_TRAFFIC; i++, idx += 4) {
+        if (!tr_active[i]) {
+            if (tr_wait[i] > 0) {
+                tr_wait[i]--;
+            } else {
+                uint8_t r = next_rand();
+                tr_active[i] = 1;
+                tr_side[i] = (r & 1) ? 1 : -1;
+                tr_lane[i] = (uint8_t)((r >> 1) & 3);
+                tr_z[i] = 0x0600;
+                tr_spd[i] = (uint8_t)(((r >> 3) & 0x0F) << 3);
+            }
+            traffic_sat[idx] = 0xD4;
+        } else {
+            uint16_t z = tr_z[i];
+            uint8_t d = (uint8_t)(z >> 8);
+            z += (uint16_t)(0x0038 + ((uint16_t)d << 3) + tr_spd[i]);
+            tr_z[i] = z;
+            d = (uint8_t)(z >> 8);
+            if (d >= 129) {
+                tr_active[i] = 0;
+                tr_wait[i] = (uint8_t)(10 + (next_rand() & 0x3F));
+                traffic_sat[idx] = 0xD4;
+            } else {
+                uint8_t pat;
+                uint8_t spr_y;
+                uint8_t hw;
+                uint8_t lane;
+                uint8_t off;
+                uint8_t w;
+                int16_t spr_x;
+
+                if (d < 22) {
+                    pat = 8;
+                    spr_y = (uint8_t)(95 + d - 6);
+                } else if (d < 54) {
+                    pat = 12;
+                    spr_y = (uint8_t)(95 + d - 9);
+                } else {
+                    pat = 16;
+                    spr_y = (uint8_t)(95 + d - 13);
+                }
+
+                hw = (uint8_t)(8 + (d >> 1) + (d >> 3));
+                lane = tr_lane[i];
+                off = (uint8_t)(hw >> 1);
+                if (lane & 1) off = (uint8_t)(off + (uint8_t)(hw >> 4));
+                if (lane & 2) off = (uint8_t)(off + (uint8_t)(hw >> 3));
+
+                w = (d < ROAD_LINES) ? curve_weight[d] : 0;
+                spr_x = (int16_t)112 + (int16_t)mul_curve_w(curve, w) + (tr_side[i] < 0 ? -(int16_t)off : (int16_t)off);
+
+                if (spr_x < 0 || spr_x > 248 || spr_y >= 211) {
+                    traffic_sat[idx] = 0xD4;
+                } else {
+                    traffic_sat[idx]     = spr_y;
+                    traffic_sat[idx + 1] = (uint8_t)spr_x;
+                    traffic_sat[idx + 2] = pat;
+                }
+            }
+        }
+    }
+    msx_ldirvm(VRAM_SPR_ATTR + 8, traffic_sat, NUM_TRAFFIC * 4);
 }
 
 /*
@@ -1793,8 +1984,8 @@ __asm
     bit  5, a
     jr   nz, 90002$
 
-    ; Road raster loop: 116 scanlines, pre-fetching [R#26, R#27] during HR==0
-    ld   hl, #_road_regs
+    ; Road raster loop: 116 scanlines, pre-fetching [R#26, R#27] from active LUT entry
+    ld   hl, (_road_ptr)
     ld   b, #116
 90004$:
     ld   d, (hl)                ; 7T: R#26 coarse shift (8px units)
@@ -1873,8 +2064,9 @@ __endasm;
 
 void main(void) {
     uint8_t d;
-    int16_t curve = 0;
-    int16_t prev_curve = 0;
+    int8_t curve_fp = 0;
+    int8_t curve_idx = 0;
+    int8_t curve = 0;
     uint8_t car_x;
     uint8_t prev_car_x = 112;
     uint8_t frame = 0;
@@ -1905,6 +2097,13 @@ void main(void) {
     }
     curve_dw[ROAD_LINES - 1] = 0;
 
+    /* Precompute all 37 road curvature LUT entries (-54..+54 in steps of 3) */
+    for (d = 0; d <= CURVE_STEPS * 2; d++) {
+        int16_t cv = (int16_t)((int8_t)d - CURVE_STEPS) * 3;
+        compute_scroll_tables_to(cv, road_lut[d]);
+    }
+    road_ptr = road_lut[CURVE_STEPS];
+
     msx_chgmod(5);              /* SCREEN 5: 256x212, 16 colors */
     msx_color(12, 0, 0);        /* Black border (R#7 = 0) */
     init_palette();
@@ -1919,7 +2118,6 @@ void main(void) {
 
     draw_scene();
     init_car_sprite();
-    /* road_regs[] starts all zeros (straight road) in crt0.s _DATA */
 
     /* Sync once to VBLANK before entering the steady-state 1-frame loop */
     msx_wait_vblank();
@@ -1935,14 +2133,18 @@ void main(void) {
         if (dir == STICK_CENTER) dir = msx_gtstck(1);
         if (dir == STICK_CENTER) dir = msx_gtstck(2);
         if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
-            if (curve > -MAX_CURVE) curve -= 2;
+            if (curve_fp > -(CURVE_STEPS * 2)) curve_fp -= 2;
         } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
-            if (curve < MAX_CURVE) curve += 2;
+            if (curve_fp < (CURVE_STEPS * 2)) curve_fp += 2;
         } else {
             /* Relax smoothly back toward a straight road */
-            if (curve > 0) curve--;
-            else if (curve < 0) curve++;
+            if (curve_fp > 0) curve_fp--;
+            else if (curve_fp < 0) curve_fp++;
         }
+
+        curve_idx = (int8_t)(curve_fp >> 1);
+        curve = (int8_t)(curve_idx + (int8_t)(curve_idx << 1));
+        road_ptr = road_lut[curve_idx + CURVE_STEPS];
 
         /* Cycle road palette every 4 frames for forward motion */
         frame++;
@@ -1957,6 +2159,7 @@ void main(void) {
             move_car(car_x);
             prev_car_x = car_x;
         }
+        update_traffic(curve);
 
         /* Compute sky parallax registers (opposite direction to curve) */
         {
@@ -1966,12 +2169,8 @@ void main(void) {
             sky_r26 = (uint8_t)(((int16_t)sr27 - sky_dx) >> 3) & 0x3F;
         }
 
-        /* Arm R#19 horizon latch, rebuild road table during VBLANK+sky, draw raster */
+        /* Arm R#19 horizon latch, then run per-scanline road raster */
         prepare_raster_frame();
-        if (curve != prev_curve) {
-            compute_scroll_tables(curve);
-            prev_curve = curve;
-        }
         finish_road_raster();
     }
 }`,
