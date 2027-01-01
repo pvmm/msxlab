@@ -641,8 +641,12 @@ export default function App() {
           const loaded = bridge.loadRom(result.romBytes, `${slug}.rom`);
           if (loaded) {
             const fileLabel = result.fileCount > 1 ? ` · ${result.fileCount} files` : '';
+            const pruneParts: string[] = [];
+            if (result.prunedCrt0Count) pruneParts.push(`${result.prunedCrt0Count} crt0`);
+            if (result.prunedUserCount) pruneParts.push(`${result.prunedUserCount} dead`);
+            const pruneLabel = pruneParts.length > 0 ? ` · pruned ${pruneParts.join(' + ')}` : '';
             pushLog(
-              `Compiled C (${result.codeSize} B code, ${result.dataSize} B RAM${fileLabel}) in ${result.durationMs}ms → loaded ${slug}.rom (${result.romSize / 1024}KB)`,
+              `Compiled C (${result.codeSize} B code, ${result.dataSize} B RAM${fileLabel}${pruneLabel}) in ${result.durationMs}ms → loaded ${slug}.rom (${result.romSize / 1024}KB)`,
               'system'
             );
             showToast('C ROM loaded in WebMSX');

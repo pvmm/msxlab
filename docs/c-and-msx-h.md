@@ -4,12 +4,13 @@ MSXLab includes **SDCC 4.6.0** compiled to WebAssembly (`public/sdcc/`), allowin
 
 ## Compilation Pipeline
 
-When you press **Run** or **Export → MSX Cartridge (.rom)** in **C (SDCC)** mode, `src/emulator/sdcc.ts` downloads and caches the WASM toolchain on first use, then executes four stages in Emscripten MEMFS:
+When you press **Run** or **Export → MSX Cartridge (.rom)** in **C (SDCC)** mode, `src/emulator/sdcc.ts` downloads and caches the WASM toolchain on first use, then executes five stages in Emscripten MEMFS:
 
 1. **`mcpp`** — Preprocesses each `.c` translation unit against `/project` (all files in your C project, including nested paths like `src/game.c` or `math/add.h`), bundled headers (`<stdint.h>`, `<stdbool.h>`, `<stddef.h>`, `<string.h>`, `<stdlib.h>`, `<limits.h>`, `<math.h>`, etc.), and the built-in `"msx.h"`.
 2. **`sdcc` (`-mz80 --c1mode --std-c11 --no-std-crt0 --opt-code-size`)** — Compiles each preprocessed `.c` file into Z80 assembly.
-3. **`sdasz80`** — Assembles each generated Z80 module alongside the MSX cartridge startup file (`crt0.s`).
-4. **`sdld` + `z80.lib`** — Links `crt0.rel`, every compiled `.rel` object, and SDCC's Z80 runtime library into Intel HEX (`.ihx`), then converts it into a `0xFF`-padded **16KB** (or **32KB** / **48KB**) MSX `.rom` image.
+3. **Whole-program pruner (`src/emulator/pruner.ts`)** — Performs reachability analysis from `main()`, startup code, `_GSINIT`, and absolute segments to strip unreachable user functions, unused `const` tables, string literals, uninitialized/initialized globals (keeping `_INITIALIZED`/`_INITIALIZER` pairs synchronized), and unused `crt0.s` BIOS helper routines.
+4. **`sdasz80`** — Assembles the pruned Z80 modules alongside the pruned MSX cartridge startup file (`crt0.s`).
+5. **`sdld` + `z80.lib`** — Links `crt0.rel`, every compiled `.rel` object, and SDCC's Z80 runtime library into Intel HEX (`.ihx`), then converts it into a `0xFF`-padded **16KB** (or **32KB** / **48KB**) MSX `.rom` image.
 
 ## Cartridge Memory Map (`crt0.s`)
 
