@@ -23,7 +23,6 @@ import { WebMsxHandle, WebMsxPane } from './components/WebMsxPane';
 import { EXAMPLE_PENS } from './data/examples';
 import { renumberBasic } from './emulator/basic';
 import {
-  compileMsxCProject,
   CRT0_SOURCE,
   DEFAULT_BUILD_PROFILE_ID,
   DEFAULT_TOOLCHAIN_ID,
@@ -38,7 +37,7 @@ import {
   SDCC_BUILD_PROFILES,
   type SdccToolchainManifest,
 } from './emulator/sdcc';
-import { assembleZ80 } from './emulator/z80';
+import { assembleZ80InWorker, compileMsxCInWorker } from './emulator/compileWorkerClient';
 import {
   ConsoleEntry,
   DockPosition,
@@ -308,6 +307,7 @@ export default function App() {
   const resizeStartRef = useRef({ x: 0, y: 0, w: 560, h: 460 });
   const pendingRunRef = useRef<{ code: string; mode: PenMode; files?: ProjectFile[] } | null>(null);
   const lastBuildRef = useRef<CachedCompilation | null | undefined>(undefined);
+  const compilingRef = useRef(false);
 
   const getCachedBuild = useCallback((key: string): CachedCompilation | null => {
     if (lastBuildRef.current === undefined) {
@@ -696,29 +696,44 @@ export default function App() {
           }
           return;
         }
-        const result = assembleZ80(targetCode);
-        if (!result.ok) {
-          setErrorLoc(result.errors[0] ? { line: result.errors[0].line } : null);
-          result.errors.forEach((er) => pushLog(`Line ${er.line}: ${er.message}`, 'error', er.line));
-          return;
-        }
-        storeCachedBuild({
-          key: asmKey,
-          mode: 'asm',
-          romBytes: result.romBytes,
-          codeSize: result.bytes.length,
-          romSize: result.romBytes.length,
-          dataSize: 0,
-          fileCount: 1,
-          warnings: [],
-        });
-        const loaded = bridge.loadRom(result.romBytes, `${slug}.rom`);
-        if (loaded) {
+        if (compilingRef.current) return;
+        compilingRef.current = true;
+        setIsCompiling(true);
+        try {
+          const result = await assembleZ80InWorker(targetCode);
+          if (!result.ok) {
+            setErrorLoc(result.errors[0] ? { line: result.errors[0].line } : null);
+            result.errors.forEach((er) => pushLog(`Line ${er.line}: ${er.message}`, 'error', er.line));
+            showToast('Assembly failed');
+            return;
+          }
+          storeCachedBuild({
+            key: asmKey,
+            mode: 'asm',
+            romBytes: result.romBytes,
+            codeSize: result.bytes.length,
+            romSize: result.romBytes.length,
+            dataSize: 0,
+            fileCount: 1,
+            warnings: [],
+          });
+          const loaded = bridge.loadRom(result.romBytes, `${slug}.rom`);
+          if (loaded) {
+            pushLog(
+              `Assembled ${result.bytes.length} bytes → loaded ${slug}.rom into WebMSX`,
+              'system'
+            );
+            showToast('ROM loaded in WebMSX');
+          }
+        } catch (err) {
           pushLog(
-            `Assembled ${result.bytes.length} bytes → loaded ${slug}.rom into WebMSX`,
-            'system'
+            `Assembly failed: ${err instanceof Error ? err.message : String(err)}`,
+            'error'
           );
-          showToast('ROM loaded in WebMSX');
+          showToast('Assembly failed');
+        } finally {
+          compilingRef.current = false;
+          setIsCompiling(false);
         }
       } else if (targetMode === 'c') {
         const filesToCompile =
@@ -755,10 +770,11 @@ export default function App() {
           }
           return;
         }
-        if (isCompiling) return;
+        if (compilingRef.current) return;
+        compilingRef.current = true;
         setIsCompiling(true);
         try {
-          const result = await compileMsxCProject(filesToCompile, {
+          const result = await compileMsxCInWorker(filesToCompile, {
             profileId: settings.sdccProfileId,
             toolchainId: settings.sdccToolchainId,
             onProgress: (stage) => pushLog(stage, 'system'),
@@ -809,7 +825,14 @@ export default function App() {
             );
             showToast('C ROM loaded in WebMSX');
           }
+        } catch (err) {
+          pushLog(
+            `C compilation failed: ${err instanceof Error ? err.message : String(err)}`,
+            'error'
+          );
+          showToast('C compilation failed');
         } finally {
+          compilingRef.current = false;
           setIsCompiling(false);
         }
       } else {
@@ -821,7 +844,6 @@ export default function App() {
     },
     [
       getCachedBuild,
-      isCompiling,
       mode,
       projectFiles,
       pushLog,
@@ -1119,10 +1141,11 @@ export default function App() {
         showToast(`Exported ${cached.romSize / 1024}KB ${slug}.rom (cached)`);
         return;
       }
-      if (isCompiling) return;
+      if (compilingRef.current) return;
+      compilingRef.current = true;
       setIsCompiling(true);
       try {
-        const result = await compileMsxCProject(projectFiles, {
+        const result = await compileMsxCInWorker(projectFiles, {
           profileId: settings.sdccProfileId,
           toolchainId: settings.sdccToolchainId,
           onProgress: (stage) => pushLog(stage, 'system'),
@@ -1160,7 +1183,14 @@ export default function App() {
           'application/octet-stream'
         );
         showToast(`Exported ${result.romSize / 1024}KB ${slug}.rom`);
+      } catch (err) {
+        pushLog(
+          `ROM build failed: ${err instanceof Error ? err.message : String(err)}`,
+          'error'
+        );
+        showToast('ROM export failed');
       } finally {
+        compilingRef.current = false;
         setIsCompiling(false);
       }
       return;
@@ -1177,32 +1207,46 @@ export default function App() {
       showToast(`Exported ${cachedAsm.romSize / 1024}KB ${slug}.rom (cached)`);
       return;
     }
-    const result = assembleZ80(code);
-    if (!result.ok) {
-      setErrorLoc(result.errors[0] ? { line: result.errors[0].line } : null);
-      pushLog(`ROM build failed: ${result.errors[0]?.message}`, 'error', result.errors[0]?.line);
-      return;
+    if (compilingRef.current) return;
+    compilingRef.current = true;
+    setIsCompiling(true);
+    try {
+      const result = await assembleZ80InWorker(code);
+      if (!result.ok) {
+        setErrorLoc(result.errors[0] ? { line: result.errors[0].line } : null);
+        pushLog(`ROM build failed: ${result.errors[0]?.message}`, 'error', result.errors[0]?.line);
+        showToast('ROM export failed');
+        return;
+      }
+      storeCachedBuild({
+        key: asmKey,
+        mode: 'asm',
+        romBytes: result.romBytes,
+        codeSize: result.bytes.length,
+        romSize: result.romBytes.length,
+        dataSize: 0,
+        fileCount: 1,
+        warnings: [],
+      });
+      triggerDownload(
+        `${slug}.rom`,
+        new Blob([new Uint8Array(result.romBytes)], { type: 'application/octet-stream' }),
+        'application/octet-stream'
+      );
+      showToast(`Exported 16KB ${slug}.rom`);
+    } catch (err) {
+      pushLog(
+        `ROM build failed: ${err instanceof Error ? err.message : String(err)}`,
+        'error'
+      );
+      showToast('ROM export failed');
+    } finally {
+      compilingRef.current = false;
+      setIsCompiling(false);
     }
-    storeCachedBuild({
-      key: asmKey,
-      mode: 'asm',
-      romBytes: result.romBytes,
-      codeSize: result.bytes.length,
-      romSize: result.romBytes.length,
-      dataSize: 0,
-      fileCount: 1,
-      warnings: [],
-    });
-    triggerDownload(
-      `${slug}.rom`,
-      new Blob([new Uint8Array(result.romBytes)], { type: 'application/octet-stream' }),
-      'application/octet-stream'
-    );
-    showToast(`Exported 16KB ${slug}.rom`);
   }, [
     code,
     getCachedBuild,
-    isCompiling,
     mode,
     projectFiles,
     pushLog,
@@ -1582,19 +1626,25 @@ export default function App() {
               ['saved', 'Saved Pens'],
               ['reference', 'Reference'],
             ] as Array<[NavTab, string]>
-          ).map(([tab, label]) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`border-b-2 py-4 whitespace-nowrap shrink-0 transition-colors ${
-                activeTab === tab
-                  ? 'border-[#E5A034] text-[#E6E9F0]'
-                  : 'border-transparent text-[#8B95A8] hover:text-[#E6E9F0]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([tab, label]) => {
+            const isTabDisabled = isCompiling && (tab === 'examples' || tab === 'saved');
+            return (
+              <button
+                key={tab}
+                type="button"
+                disabled={isTabDisabled}
+                onClick={() => setActiveTab(tab)}
+                title={isTabDisabled ? 'Unavailable while compiling' : undefined}
+                className={`border-b-2 py-4 whitespace-nowrap shrink-0 transition-colors ${
+                  activeTab === tab
+                    ? 'border-[#E5A034] text-[#E6E9F0]'
+                    : 'border-transparent text-[#8B95A8] hover:text-[#E6E9F0]'
+                } disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-[#8B95A8]`}
+              >
+                {label}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="flex shrink-0 items-center">
@@ -1874,7 +1924,8 @@ export default function App() {
                   {(mode === 'asm' || mode === 'c') && (
                     <button
                       onClick={handleExportRom}
-                      className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-[#CBD3E1] hover:bg-[#1E2433]"
+                      disabled={isCompiling}
+                      className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-[#CBD3E1] hover:bg-[#1E2433] disabled:cursor-not-allowed disabled:opacity-45"
                     >
                       <span>MSX Cartridge</span>
                       <span className="font-mono text-[#6E7A91]">.rom</span>

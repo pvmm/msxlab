@@ -106,6 +106,8 @@ export interface CCompileOptions {
   extraMcppDefines?: string[];
   /** ROM bank size floor in bytes (16384 or 32768). */
   minRomSize?: number;
+  /** Resolved application root URL (used inside Web Workers where window.location is unavailable). */
+  baseUrl?: string;
 }
 
 export interface MsxCHelperDoc {

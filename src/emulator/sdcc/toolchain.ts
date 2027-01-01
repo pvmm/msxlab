@@ -11,10 +11,22 @@ let registryPromise: Promise<{ defaultId: string; manifests: SdccToolchainManife
   null;
 const toolchainCache = new Map<string, LoadedToolchain>();
 const loadingPromises = new Map<string, Promise<LoadedToolchain>>();
+let configuredBaseUrl: string | null = null;
+
+export function setToolchainBaseUrl(url?: string): void {
+  if (url) {
+    configuredBaseUrl = url;
+  }
+}
 
 function resolvePublicUrl(relPath: string): string {
-  const base = new URL(import.meta.env.BASE_URL, window.location.href);
-  return new URL(relPath.replace(/^\/+/, ''), base).href;
+  const cleanRel = relPath.replace(/^\/+/, '');
+  if (configuredBaseUrl) {
+    return new URL(cleanRel, configuredBaseUrl).href;
+  }
+  const refUrl = typeof window !== 'undefined' ? window.location.href : globalThis.location.href;
+  const base = new URL(import.meta.env.BASE_URL, refUrl);
+  return new URL(cleanRel, base).href;
 }
 
 export function resolveToolchainAssetUrl(

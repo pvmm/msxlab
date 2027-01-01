@@ -11,7 +11,7 @@ import {
   parseMapSizes,
 } from './romLinker';
 import { CRT0_SOURCE, MSX_H_SOURCE } from './sdk';
-import { ensureToolchain, resolveToolchainAssetUrl } from './toolchain';
+import { ensureToolchain, resolveToolchainAssetUrl, setToolchainBaseUrl } from './toolchain';
 import { CCompileError, CCompileOptions, CCompileResult } from './types';
 
 export async function compileMsxCProject(
@@ -19,6 +19,7 @@ export async function compileMsxCProject(
   options: CCompileOptions = {}
 ): Promise<CCompileResult> {
   const start = performance.now();
+  setToolchainBaseUrl(options.baseUrl);
   const logs: string[] = [];
   const errors: CCompileError[] = [];
   const warnings: string[] = [];
