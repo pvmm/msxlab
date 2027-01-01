@@ -24,12 +24,16 @@ import { EXAMPLE_PENS } from './data/examples';
 import { renumberBasic } from './emulator/basic';
 import {
   compileMsxCProject,
+  CRT0_SOURCE,
+  DEFAULT_BUILD_PROFILE_ID,
+  DEFAULT_TOOLCHAIN_ID,
   FALLBACK_TOOLCHAIN_MANIFEST,
   formatProfileSummary,
   getBuildProfile,
   isCSourceFile,
   isHeaderFile,
   loadToolchainRegistry,
+  MSX_H_SOURCE,
   normalizeProjectPath,
   SDCC_BUILD_PROFILES,
   type SdccToolchainManifest,
@@ -48,19 +52,56 @@ import {
   SavedPen,
 } from './types/msx';
 import {
+  type CachedCompilation,
   createZipBlob,
   decodePenFromHash,
   encodePenToHash,
+  hashBuildInput,
   loadDraft,
+  loadLastCompilation,
   loadLayout,
   loadSavedPens,
   loadSettings,
   saveDraft,
+  saveLastCompilation,
   saveLayout,
   savePens,
   saveSettings,
   triggerDownload,
 } from './utils/storage';
+
+const SDK_CACHE_SIG = hashBuildInput(`${CRT0_SOURCE}\0${MSX_H_SOURCE}`);
+
+function buildCCompileKey(
+  files: ProjectFile[],
+  profileId?: string,
+  toolchainId?: string
+): string {
+  const normalized: Array<{ name: string; content: string }> = [];
+  const seen = new Set<string>();
+  for (const f of files) {
+    const name = normalizeProjectPath(f.name);
+    if (!name || seen.has(name)) continue;
+    seen.add(name);
+    normalized.push({
+      name,
+      content: f.content.endsWith('\n') ? f.content : `${f.content}\n`,
+    });
+  }
+  return hashBuildInput(
+    JSON.stringify({
+      mode: 'c',
+      files: normalized,
+      profileId: profileId ?? DEFAULT_BUILD_PROFILE_ID,
+      toolchainId: toolchainId ?? DEFAULT_TOOLCHAIN_ID,
+      sdk: SDK_CACHE_SIG,
+    })
+  );
+}
+
+function buildAsmKey(source: string): string {
+  return hashBuildInput(JSON.stringify({ mode: 'asm', source }));
+}
 
 function makeTimestamp(): string {
   return new Date().toTimeString().slice(0, 8);
@@ -266,6 +307,19 @@ export default function App() {
   const dragOffsetRef = useRef({ dx: 0, dy: 0 });
   const resizeStartRef = useRef({ x: 0, y: 0, w: 560, h: 460 });
   const pendingRunRef = useRef<{ code: string; mode: PenMode; files?: ProjectFile[] } | null>(null);
+  const lastBuildRef = useRef<CachedCompilation | null | undefined>(undefined);
+
+  const getCachedBuild = useCallback((key: string): CachedCompilation | null => {
+    if (lastBuildRef.current === undefined) {
+      lastBuildRef.current = loadLastCompilation();
+    }
+    return lastBuildRef.current && lastBuildRef.current.key === key ? lastBuildRef.current : null;
+  }, []);
+
+  const storeCachedBuild = useCallback((build: CachedCompilation) => {
+    lastBuildRef.current = build;
+    saveLastCompilation(build);
+  }, []);
 
   // Measure workspace bounds live for pixel-accurate docking of the persistent WebMSX window
   useEffect(() => {
@@ -628,13 +682,36 @@ export default function App() {
       setLayout((prev) => (prev.minimized ? { ...prev, minimized: false } : prev));
 
       if (targetMode === 'asm') {
+        const slug = (title.trim() || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const asmKey = buildAsmKey(targetCode);
+        const cached = getCachedBuild(asmKey);
+        if (cached) {
+          const loaded = bridge.loadRom(cached.romBytes, `${slug}.rom`);
+          if (loaded) {
+            pushLog(
+              `Loaded cached ROM (${cached.codeSize} bytes) → ${slug}.rom into WebMSX`,
+              'system'
+            );
+            showToast('ROM loaded in WebMSX (cached)');
+          }
+          return;
+        }
         const result = assembleZ80(targetCode);
         if (!result.ok) {
           setErrorLoc(result.errors[0] ? { line: result.errors[0].line } : null);
           result.errors.forEach((er) => pushLog(`Line ${er.line}: ${er.message}`, 'error', er.line));
           return;
         }
-        const slug = (title.trim() || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        storeCachedBuild({
+          key: asmKey,
+          mode: 'asm',
+          romBytes: result.romBytes,
+          codeSize: result.bytes.length,
+          romSize: result.romBytes.length,
+          dataSize: 0,
+          fileCount: 1,
+          warnings: [],
+        });
         const loaded = bridge.loadRom(result.romBytes, `${slug}.rom`);
         if (loaded) {
           pushLog(
@@ -644,15 +721,43 @@ export default function App() {
           showToast('ROM loaded in WebMSX');
         }
       } else if (targetMode === 'c') {
+        const filesToCompile =
+          targetFiles && targetFiles.length > 0
+            ? targetFiles
+            : mode === 'c'
+            ? projectFiles
+            : [{ name: 'main.c', content: targetCode }];
+        const slug = (title.trim() || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const cKey = buildCCompileKey(
+          filesToCompile,
+          settings.sdccProfileId,
+          settings.sdccToolchainId
+        );
+        const cached = getCachedBuild(cKey);
+        if (cached) {
+          cached.warnings.forEach((w) => pushLog(w, 'info'));
+          const loaded = bridge.loadRom(cached.romBytes, `${slug}.rom`);
+          if (loaded) {
+            const fileLabel = cached.fileCount > 1 ? ` · ${cached.fileCount} files` : '';
+            const pruneParts: string[] = [];
+            if (cached.prunedCrt0Count) pruneParts.push(`${cached.prunedCrt0Count} crt0`);
+            if (cached.prunedUserCount) pruneParts.push(`${cached.prunedUserCount} dead`);
+            const pruneLabel = pruneParts.length > 0 ? ` · pruned ${pruneParts.join(' + ')}` : '';
+            const buildTag =
+              cached.toolchainLabel && cached.profileLabel
+                ? ` [${cached.toolchainLabel} · ${cached.profileLabel}]`
+                : '';
+            pushLog(
+              `Loaded cached C build${buildTag} (${cached.codeSize} B code, ${cached.dataSize} B RAM${fileLabel}${pruneLabel}) → ${slug}.rom (${cached.romSize / 1024}KB)`,
+              'system'
+            );
+            showToast('C ROM loaded (cached)');
+          }
+          return;
+        }
         if (isCompiling) return;
         setIsCompiling(true);
         try {
-          const filesToCompile =
-            targetFiles && targetFiles.length > 0
-              ? targetFiles
-              : mode === 'c'
-              ? projectFiles
-              : [{ name: 'main.c', content: targetCode }];
           const result = await compileMsxCProject(filesToCompile, {
             profileId: settings.sdccProfileId,
             toolchainId: settings.sdccToolchainId,
@@ -673,7 +778,20 @@ export default function App() {
             showToast('C compilation failed');
             return;
           }
-          const slug = (title.trim() || 'program').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+          storeCachedBuild({
+            key: cKey,
+            mode: 'c',
+            romBytes: result.romBytes,
+            codeSize: result.codeSize,
+            romSize: result.romSize,
+            dataSize: result.dataSize,
+            fileCount: result.fileCount,
+            toolchainLabel: result.toolchainLabel,
+            profileLabel: result.profileLabel,
+            prunedCrt0Count: result.prunedCrt0Count,
+            prunedUserCount: result.prunedUserCount,
+            warnings: result.warnings,
+          });
           const loaded = bridge.loadRom(result.romBytes, `${slug}.rom`);
           if (loaded) {
             const fileLabel = result.fileCount > 1 ? ` · ${result.fileCount} files` : '';
@@ -702,6 +820,7 @@ export default function App() {
       }
     },
     [
+      getCachedBuild,
       isCompiling,
       mode,
       projectFiles,
@@ -709,6 +828,7 @@ export default function App() {
       settings.sdccProfileId,
       settings.sdccToolchainId,
       showToast,
+      storeCachedBuild,
       title,
     ]
   );
@@ -984,6 +1104,21 @@ export default function App() {
     setExportOpen(false);
     const slug = (title.trim() || 'cartridge').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     if (mode === 'c') {
+      const cKey = buildCCompileKey(
+        projectFiles,
+        settings.sdccProfileId,
+        settings.sdccToolchainId
+      );
+      const cached = getCachedBuild(cKey);
+      if (cached) {
+        triggerDownload(
+          `${slug}.rom`,
+          new Blob([new Uint8Array(cached.romBytes)], { type: 'application/octet-stream' }),
+          'application/octet-stream'
+        );
+        showToast(`Exported ${cached.romSize / 1024}KB ${slug}.rom (cached)`);
+        return;
+      }
       if (isCompiling) return;
       setIsCompiling(true);
       try {
@@ -1005,6 +1140,20 @@ export default function App() {
           );
           return;
         }
+        storeCachedBuild({
+          key: cKey,
+          mode: 'c',
+          romBytes: result.romBytes,
+          codeSize: result.codeSize,
+          romSize: result.romSize,
+          dataSize: result.dataSize,
+          fileCount: result.fileCount,
+          toolchainLabel: result.toolchainLabel,
+          profileLabel: result.profileLabel,
+          prunedCrt0Count: result.prunedCrt0Count,
+          prunedUserCount: result.prunedUserCount,
+          warnings: result.warnings,
+        });
         triggerDownload(
           `${slug}.rom`,
           new Blob([new Uint8Array(result.romBytes)], { type: 'application/octet-stream' }),
@@ -1017,12 +1166,33 @@ export default function App() {
       return;
     }
 
+    const asmKey = buildAsmKey(code);
+    const cachedAsm = getCachedBuild(asmKey);
+    if (cachedAsm) {
+      triggerDownload(
+        `${slug}.rom`,
+        new Blob([new Uint8Array(cachedAsm.romBytes)], { type: 'application/octet-stream' }),
+        'application/octet-stream'
+      );
+      showToast(`Exported ${cachedAsm.romSize / 1024}KB ${slug}.rom (cached)`);
+      return;
+    }
     const result = assembleZ80(code);
     if (!result.ok) {
       setErrorLoc(result.errors[0] ? { line: result.errors[0].line } : null);
       pushLog(`ROM build failed: ${result.errors[0]?.message}`, 'error', result.errors[0]?.line);
       return;
     }
+    storeCachedBuild({
+      key: asmKey,
+      mode: 'asm',
+      romBytes: result.romBytes,
+      codeSize: result.bytes.length,
+      romSize: result.romBytes.length,
+      dataSize: 0,
+      fileCount: 1,
+      warnings: [],
+    });
     triggerDownload(
       `${slug}.rom`,
       new Blob([new Uint8Array(result.romBytes)], { type: 'application/octet-stream' }),
@@ -1031,6 +1201,7 @@ export default function App() {
     showToast(`Exported 16KB ${slug}.rom`);
   }, [
     code,
+    getCachedBuild,
     isCompiling,
     mode,
     projectFiles,
@@ -1038,6 +1209,7 @@ export default function App() {
     settings.sdccProfileId,
     settings.sdccToolchainId,
     showToast,
+    storeCachedBuild,
     title,
   ]);
 

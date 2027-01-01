@@ -4,6 +4,7 @@ const PENS_KEY = 'msxlab_saved_pens_v1';
 const SETTINGS_KEY = 'msxlab_settings_v2';
 const LAYOUT_KEY = 'msxlab_layout_v1';
 const DRAFT_KEY = 'msxlab_active_draft_v1';
+const LAST_BUILD_KEY = 'msxlab_last_build_v1';
 
 export const DEFAULT_SETTINGS: EmulatorSettings = {
   crtScanlines: false,
@@ -142,6 +143,110 @@ export function saveDraft(draft: DraftData): void {
     localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
   } catch {
     // Ignore
+  }
+}
+
+export interface CachedCompilation {
+  key: string;
+  mode: 'asm' | 'c';
+  romBytes: Uint8Array;
+  codeSize: number;
+  romSize: number;
+  dataSize: number;
+  fileCount: number;
+  toolchainLabel?: string;
+  profileLabel?: string;
+  prunedCrt0Count?: number;
+  prunedUserCount?: number;
+  warnings: string[];
+}
+
+export function hashBuildInput(input: string): string {
+  // Dual independent 32-bit FNV-1a passes + length to make collisions vanishingly unlikely
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= ch + ((i & 0xff) << 8);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}:${input.length}`;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+export function loadLastCompilation(): CachedCompilation | null {
+  try {
+    const raw = localStorage.getItem(LAST_BUILD_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed ||
+      typeof parsed.key !== 'string' ||
+      (parsed.mode !== 'asm' && parsed.mode !== 'c') ||
+      typeof parsed.romB64 !== 'string'
+    ) {
+      return null;
+    }
+    const romBytes = base64ToBytes(parsed.romB64);
+    if (romBytes.length === 0) return null;
+    return {
+      key: parsed.key,
+      mode: parsed.mode,
+      romBytes,
+      codeSize: typeof parsed.codeSize === 'number' ? parsed.codeSize : 0,
+      romSize: typeof parsed.romSize === 'number' ? parsed.romSize : romBytes.length,
+      dataSize: typeof parsed.dataSize === 'number' ? parsed.dataSize : 0,
+      fileCount: typeof parsed.fileCount === 'number' ? parsed.fileCount : 1,
+      toolchainLabel: typeof parsed.toolchainLabel === 'string' ? parsed.toolchainLabel : undefined,
+      profileLabel: typeof parsed.profileLabel === 'string' ? parsed.profileLabel : undefined,
+      prunedCrt0Count: typeof parsed.prunedCrt0Count === 'number' ? parsed.prunedCrt0Count : undefined,
+      prunedUserCount: typeof parsed.prunedUserCount === 'number' ? parsed.prunedUserCount : undefined,
+      warnings: Array.isArray(parsed.warnings)
+        ? parsed.warnings.filter((w: unknown): w is string => typeof w === 'string')
+        : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveLastCompilation(build: CachedCompilation): void {
+  try {
+    const payload = JSON.stringify({
+      key: build.key,
+      mode: build.mode,
+      romB64: bytesToBase64(build.romBytes),
+      codeSize: build.codeSize,
+      romSize: build.romSize,
+      dataSize: build.dataSize,
+      fileCount: build.fileCount,
+      toolchainLabel: build.toolchainLabel,
+      profileLabel: build.profileLabel,
+      prunedCrt0Count: build.prunedCrt0Count,
+      prunedUserCount: build.prunedUserCount,
+      warnings: build.warnings,
+    });
+    localStorage.setItem(LAST_BUILD_KEY, payload);
+  } catch {
+    // Ignore storage quota errors — in-memory cache still holds the build
   }
 }
 
