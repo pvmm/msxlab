@@ -2379,6 +2379,22 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     mode: 'c',
   },
   {
+    name: 'msx_machine',
+    syntax: 'uint8_t m = msx_machine();',
+    category: 'C (msx.h)',
+    description: 'Returns the active MSX machine model from BIOS (0=MSX1, 1=MSX2, 2=MSX2+, 3=turbo R).',
+    snippet: 'if (msx_machine() < 2) {\n    msx_print("MSX2+ required");\n}',
+    mode: 'c',
+  },
+  {
+    name: 'msx_vblank_set / msx_vblank_clear',
+    syntax: 'msx_vblank_set(my_vblank_callback);',
+    category: 'C (msx.h)',
+    description: 'Installs or uninstalls a custom C or Z80 assembly callback to run on every 50Hz/60Hz VBLANK via BIOS H.TIMI hook (0xFD9F).',
+    snippet: 'void my_isr(void) {\n    raster_counter++;\n}\n// in main:\nmsx_vblank_set(my_isr);',
+    mode: 'c',
+  },
+  {
     name: 'msx_sprite_mode / msx_sprite_pattern',
     syntax: 'msx_sprite_mode(mode); msx_sprite_pattern(id, data);',
     category: 'C (msx.h)',
