@@ -1193,15 +1193,15 @@ void main(void) {
     screenMode: 'SCREEN 5 (MSX2+)',
     machine: 'MSX2P',
     description: 'Fake 3D OutRun-style road in MSX2+ SCREEN 5 (256x212, 16 colors). A Z80 raster loop updates V9958 horizontal scroll registers R#26 (8px coarse) and R#27 (0-7px fine) per scanline via S#2 HR/VR polling, while palette cycling drives forward motion with zero VRAM redraws.',
-    controls: 'Left / Right arrows: bend the road',
+    controls: 'Left / Right arrows or Joystick: bend the road',
     code: `#include <stdint.h>
 #include "msx.h"
 
 /*
  * MSX2+ SCREEN 5 Fake-3D Bending Road (C + inline Z80 ASM)
  *
- * Requires an MSX2+ or turbo R (V9958 VDP). In WebMSX, switch the
- * machine selector to MSX2+ or turbo R before running.
+ * Requires an MSX2+ or turbo R (V9958 VDP). MSXLab switches WebMSX
+ * automatically when loading this example.
  *
  * Techniques used:
  *   - SCREEN 5 (256x212, 16 colors, 128 bytes/row, Page 0 VRAM)
@@ -1810,7 +1810,10 @@ void main(void) {
          * and executed EI, so BIOS H.TIMI has already serviced this frame.
          * Do NOT call msx_wait_vblank() here or we would skip every other frame.
          */
+        /* Read arrow keys (0), Joystick 1 (1), or Joystick 2 (2) */
         dir = msx_gtstck(0);
+        if (dir == STICK_CENTER) dir = msx_gtstck(1);
+        if (dir == STICK_CENTER) dir = msx_gtstck(2);
         if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
             if (curve > -MAX_CURVE) curve -= 2;
         } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
