@@ -1270,6 +1270,14 @@ static const uint8_t car_trim_col[16] = {
     0, 11, 7, 0, 7, 0, 0, 0
 };
 
+/* 4x4 Bayer ordered dithering threshold matrix (0..15) */
+static const uint8_t bayer4[4][4] = {
+    {  0,  8,  2, 10 },
+    { 12,  4, 14,  6 },
+    {  3, 11,  1,  9 },
+    { 15,  7, 13,  5 }
+};
+
 /* Initial RGB333 palette (3 bits each: R, G, B in 0..7) */
 static const uint8_t base_palette[16][3] = {
     { 0, 0, 0 }, /*  0: transparent / black */
@@ -1523,30 +1531,37 @@ static void draw_scene(void) {
     uint16_t x;
     uint8_t d;
 
-    /* Sky (y = 0..95) */
+    /* Sky (y = 0..95) with 4x4 Bayer ordered dithering gradient (blue 4 -> cyan 5) */
     for (y = 0; y < SKY_LINES; y++) {
-        uint8_t sky_c = (y < 48) ? 4 : 5;
         uint8_t mtop;
-        fill_line(sky_c);
-
-        /* Subtle dither band between upper and lower sky */
-        if (y >= 44 && y < 52 && (y & 1)) {
-            for (x = 0; x < 256; x += 2) {
-                put_px((uint8_t)x, 5);
+        if (y < 20) {
+            fill_line(4);
+        } else if (y >= 80) {
+            fill_line(5);
+        } else {
+            uint8_t lvl = (uint8_t)((y - 16) >> 2); /* 1..15 (4 scanlines per step) */
+            const uint8_t *row = bayer4[y & 3];
+            uint8_t c0 = (row[0] < lvl) ? 5 : 4;
+            uint8_t c1 = (row[1] < lvl) ? 5 : 4;
+            uint8_t c2 = (row[2] < lvl) ? 5 : 4;
+            uint8_t c3 = (row[3] < lvl) ? 5 : 4;
+            uint8_t b_even = (uint8_t)((uint8_t)(c0 << 4) | c1);
+            uint8_t b_odd  = (uint8_t)((uint8_t)(c2 << 4) | c3);
+            uint8_t i;
+            for (i = 0; i < SCREEN_BYTES; i += 2) {
+                line_buf[i]     = b_even;
+                line_buf[i + 1] = b_odd;
             }
         }
 
         /* Warm sun at (180, 52) */
-        if (y >= 34 && y <= 70) {
+        if (y >= 39 && y <= 65) {
             int16_t dy = (int16_t)y - 52;
             int16_t dy2 = dy * dy;
-            for (x = 162; x <= 198; x++) {
+            for (x = 167; x <= 193; x++) {
                 int16_t dx = (int16_t)x - 180;
-                int16_t dist2 = dx * dx + dy2;
-                if (dist2 <= 169) {
+                if (dx * dx + dy2 <= 169) {
                     put_px((uint8_t)x, 11);
-                } else if (dist2 <= 324 && (((uint8_t)x + (uint8_t)y) & 1)) {
-                    put_px((uint8_t)x, 7);
                 }
             }
         }
@@ -1573,7 +1588,7 @@ static void draw_scene(void) {
         for (x = 0; x < 256; x++) {
             mtop = mountain_top((uint8_t)x);
             if ((uint8_t)y >= mtop) {
-                put_px((uint8_t)x, (uint8_t)(((uint8_t)y > mtop + 10) ? 2 : 6));
+                put_px((uint8_t)x, 6);
             }
         }
 
