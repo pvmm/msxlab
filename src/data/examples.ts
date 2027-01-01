@@ -1375,58 +1375,6 @@ __asm
 __endasm;
 }
 
-/*
- * Direct V9938/V9958 16-bit VRAM byte write via R#14 (unlike BIOS WRTVRM 0x004D,
- * which wraps to 14-bit 0x0000..0x3FFF and would corrupt SCREEN 5 pixels).
- */
-static void vdp_poke(uint16_t addr, uint8_t val) __naked {
-#pragma save
-#pragma disable_warning 85
-    (void)addr;
-    (void)val;
-#pragma restore
-__asm
-    ; __sdcccall(1): HL = addr, (sp+2) = val (callee-cleanup)
-    ld   a, h
-    rlca
-    rlca
-    and  #0x03
-    ld   b, a                   ; B = R#14 bank (addr >> 14)
-    ld   e, l                   ; E = addr low
-    ld   a, h
-    and  #0x3F
-    or   #0x40
-    ld   d, a                   ; D = addr mid | 0x40 (write)
-    ld   hl, #2
-    add  hl, sp
-    ld   l, (hl)                ; L = val
-    ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
-    ld   c, a
-    inc  c                      ; C = 0x99 (control)
-    di
-    out  (c), b
-    ld   a, #0x8E               ; R#14 = bank
-    nop
-    out  (c), a
-    out  (c), e                 ; low address
-    nop
-    out  (c), d                 ; high address | write bit
-    dec  c                      ; C = 0x98 (VRAM data)
-    nop
-    out  (c), l
-    inc  c                      ; C = 0x99 (restore R#14 = 0)
-    xor  a
-    out  (c), a
-    ld   a, #0x8E
-    nop
-    out  (c), a
-    ei
-    pop  hl
-    inc  sp
-    jp   (hl)
-__endasm;
-}
-
 /* Direct V9938/V9958 16-bit VRAM fill via R#14 */
 static void vdp_fill16(uint16_t addr, uint16_t len, uint8_t val) __naked {
 #pragma save
@@ -2347,11 +2295,11 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     mode: 'c',
   },
   {
-    name: 'msx_wrtvrm / msx_filvrm',
-    syntax: 'msx_wrtvrm(addr, val); msx_filvrm(addr, len, val);',
+    name: 'msx_wrtvrm / msx_vdp_poke / msx_filvrm',
+    syntax: 'msx_wrtvrm(addr, val); msx_vdp_poke(addr, val); msx_filvrm(addr, len, val);',
     category: 'C (msx.h)',
-    description: 'Writes directly to TMS9918A video RAM or fills a VRAM region with a byte.',
-    snippet: 'msx_wrtvrm(0x1800 + 32 * 5 + 10, \'*\');',
+    description: 'Writes to VRAM via BIOS (writting up to 16KB) or direct 16-bit V9938/V9958 R#14 banking (msx_vdp_poke avoids 14-bit wrapping in SCREEN 5+), or fills VRAM.',
+    snippet: 'msx_vdp_poke(0x4000 + y * 128 + x, color);',
     mode: 'c',
   },
   {

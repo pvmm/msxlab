@@ -266,6 +266,46 @@ _msx_wrtvrm::
     inc sp
     jp (hl)
 
+_msx_vdp_poke::
+    ; __sdcccall(1): HL = addr, (sp+2) = val (callee-cleanup)
+    ld   a, h
+    rlca
+    rlca
+    and  #0x03
+    ld   b, a                   ; B = R#14 bank (addr >> 14)
+    ld   e, l                   ; E = addr low
+    ld   a, h
+    and  #0x3F
+    or   #0x40
+    ld   d, a                   ; D = addr mid | 0x40 (write)
+    ld   hl, #2
+    add  hl, sp
+    ld   l, (hl)                ; L = val
+    ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
+    ld   c, a
+    inc  c                      ; C = 0x99 (control)
+    di
+    out  (c), b
+    ld   a, #0x8E               ; R#14 = bank
+    nop
+    out  (c), a
+    out  (c), e                 ; low address
+    nop
+    out  (c), d                 ; high address | write bit
+    dec  c                      ; C = 0x98 (VRAM data)
+    nop
+    out  (c), l
+    inc  c                      ; C = 0x99 (restore R#14 = 0)
+    xor  a
+    out  (c), a
+    ld   a, #0x8E
+    nop
+    out  (c), a
+    ei
+    pop  hl
+    inc  sp
+    jp   (hl)
+
 _msx_rdvrm::
     push ix
     call 0x004A

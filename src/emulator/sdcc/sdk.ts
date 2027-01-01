@@ -33,6 +33,7 @@ export const MSX_C_HELPERS: MsxCHelperDoc[] = [
   { label: 'msx_snsmat', detail: '(uint8_t row)', info: 'Read raw keyboard matrix row (0=pressed bit)' },
   { label: 'msx_kilbuf', detail: '()', info: 'Clear the BIOS keyboard buffer' },
   { label: 'msx_wrtvrm', detail: '(uint16_t addr, uint8_t val)', info: 'Write one byte to VDP VRAM address' },
+  { label: 'msx_vdp_poke', detail: '(uint16_t addr, uint8_t val)', info: 'Direct V9938/V9958 16-bit VRAM byte write via R#14 (avoids 14-bit 0x3FFF wraparound)' },
   { label: 'msx_rdvrm', detail: '(uint16_t addr)', info: 'Read one byte from VDP VRAM address' },
   { label: 'msx_filvrm', detail: '(uint16_t addr, uint16_t len, uint8_t val)', info: 'Fill a region of VDP VRAM with a byte' },
   { label: 'msx_ldirvm', detail: '(uint16_t vram_dst, const void *src, uint16_t len)', info: 'Copy bytes from RAM/ROM to VDP VRAM' },
