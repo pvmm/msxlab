@@ -209,6 +209,10 @@ _msx_wait_vblank::
     halt
     ret
 
+_msx_machine::
+    ld a, (0x002D)
+    ret
+
 _msx_gtstck::
     push ix
     call 0x00D5

@@ -2074,7 +2074,7 @@ void main(void) {
     uint8_t dir;
 
     /* MSX Main ROM 0x002D: 0=MSX1, 1=MSX2, 2=MSX2+, 3=turbo R */
-    if (*(const uint8_t *)0x002D < 2) {
+    if (msx_machine() < 2) {
         msx_chgmod(1);
         msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
         msx_cls();
