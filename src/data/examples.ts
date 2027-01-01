@@ -1249,25 +1249,25 @@ static const uint8_t car_body_pat[32] = {
 };
 
 static const uint8_t car_trim_pat[32] = {
-    /* Top-left 8x8: windshield glare + roof strip */
-    0x00, 0x00, 0x00, 0x00, 0x07, 0x0F, 0x00, 0x00,
-    /* Bottom-left 8x8: left taillight + rear grille */
+    /* Top-left 8x8: angled windshield glare */
+    0x00, 0x00, 0x00, 0x00, 0x03, 0x06, 0x00, 0x00,
+    /* Bottom-left 8x8: left taillight + rear badge */
     0x00, 0x3C, 0x24, 0x00, 0x03, 0x00, 0x00, 0x00,
     /* Top-right 8x8 */
-    0x00, 0x00, 0x00, 0x00, 0xE0, 0xF0, 0x00, 0x00,
-    /* Bottom-right 8x8: right taillight + rear grille */
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    /* Bottom-right 8x8: right taillight + rear badge */
     0x00, 0x3C, 0x24, 0x00, 0xC0, 0x00, 0x00, 0x00
 };
 
-/* Row-by-row color indices for Sprite Mode 2 (0x7400) */
+/* Row-by-row color indices for Sprite Mode 2 (0x7400): only static palette slots 1,5,7,11,15 */
 static const uint8_t car_body_col[16] = {
     1, 1, 1, 1, 5, 5, 15, 15,
-    15, 15, 15, 8, 8, 1, 1, 1
+    15, 15, 15, 15, 15, 1, 1, 1
 };
 
 static const uint8_t car_trim_col[16] = {
-    0, 0, 0, 0, 12, 7, 0, 0,
-    0, 11, 12, 0, 12, 0, 0, 0
+    0, 0, 0, 0, 7, 7, 0, 0,
+    0, 11, 7, 0, 7, 0, 0, 0
 };
 
 /* Initial RGB333 palette (3 bits each: R, G, B in 0..7) */
@@ -1310,6 +1310,118 @@ __asm
     out  (c), a
     ei
     ret
+__endasm;
+}
+
+/*
+ * Direct V9938/V9958 16-bit VRAM byte write via R#14 (unlike BIOS WRTVRM 0x004D,
+ * which wraps to 14-bit 0x0000..0x3FFF and would corrupt SCREEN 5 pixels).
+ */
+static void vdp_poke(uint16_t addr, uint8_t val) __naked {
+#pragma save
+#pragma disable_warning 85
+    (void)addr;
+    (void)val;
+#pragma restore
+__asm
+    ; __sdcccall(1): HL = addr, (sp+2) = val (callee-cleanup)
+    ld   a, h
+    rlca
+    rlca
+    and  #0x03
+    ld   b, a                   ; B = R#14 bank (addr >> 14)
+    ld   e, l                   ; E = addr low
+    ld   a, h
+    and  #0x3F
+    or   #0x40
+    ld   d, a                   ; D = addr mid | 0x40 (write)
+    ld   hl, #2
+    add  hl, sp
+    ld   l, (hl)                ; L = val
+    ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
+    ld   c, a
+    inc  c                      ; C = 0x99 (control)
+    di
+    out  (c), b
+    ld   a, #0x8E               ; R#14 = bank
+    nop
+    out  (c), a
+    out  (c), e                 ; low address
+    nop
+    out  (c), d                 ; high address | write bit
+    dec  c                      ; C = 0x98 (VRAM data)
+    nop
+    out  (c), l
+    inc  c                      ; C = 0x99 (restore R#14 = 0)
+    xor  a
+    out  (c), a
+    ld   a, #0x8E
+    nop
+    out  (c), a
+    ei
+    pop  hl
+    inc  sp
+    jp   (hl)
+__endasm;
+}
+
+/* Direct V9938/V9958 16-bit VRAM fill via R#14 */
+static void vdp_fill16(uint16_t addr, uint16_t len, uint8_t val) __naked {
+#pragma save
+#pragma disable_warning 85
+    (void)addr;
+    (void)len;
+    (void)val;
+#pragma restore
+__asm
+    ; __sdcccall(1): HL = addr, DE = len, (sp+2) = val (callee-cleanup)
+    ld   a, d
+    or   e
+    jr   z, 90202$
+    push ix
+    ld   ix, #0
+    add  ix, sp
+    ld   b, 4(ix)               ; B = val
+    pop  ix
+    ld   a, h
+    rlca
+    rlca
+    and  #0x03                  ; A = R#14 bank
+    push af
+    ld   a, h
+    and  #0x3F
+    or   #0x40
+    ld   h, a                   ; H = addr mid | 0x40
+    ld   a, (0x0007)
+    ld   c, a
+    inc  c                      ; C = 0x99
+    pop  af
+    di
+    out  (c), a
+    ld   a, #0x8E               ; R#14 = bank
+    nop
+    out  (c), a
+    out  (c), l
+    nop
+    out  (c), h
+    dec  c                      ; C = 0x98
+90201$:
+    out  (c), b
+    dec  de
+    ld   a, d
+    or   e
+    jr   nz, 90201$
+    inc  c                      ; C = 0x99 (restore R#14 = 0)
+    xor  a
+    out  (c), a
+    ld   a, #0x8E
+    nop
+    out  (c), a
+    ei
+90202$:
+    pop  hl
+    inc  sp
+    jp   (hl)
 __endasm;
 }
 
@@ -1561,23 +1673,31 @@ __endasm;
 }
 
 static void init_car_sprite(void) {
-    uint8_t sat[12];
+    uint8_t sat[8];
+    uint8_t p;
     msx_sprite_mode(SPRITE_16X16_MAG);
+    /* Clear all Sprite Mode 2 VRAM tables cleanly across 64KB address space */
+    vdp_fill16(VRAM_SPR_COL,  512, 0x00);
+    vdp_fill16(VRAM_SPR_PAT, 2048, 0x00);
+    vdp_fill16(VRAM_SPR_ATTR, 128, 0x00);
+    for (p = 2; p < 32; p++) {
+        vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD8);
+    }
+
     msx_ldirvm(VRAM_SPR_PAT,      car_body_pat, 32);
     msx_ldirvm(VRAM_SPR_PAT + 32, car_trim_pat, 32);
     msx_ldirvm(VRAM_SPR_COL,      car_trim_col, 16);
     msx_ldirvm(VRAM_SPR_COL + 16, car_body_col, 16);
 
-    /* Plane 0 = trim overlay, plane 1 = red body, plane 2 = Mode 2 terminator (0xD8) */
+    /* Plane 0 = trim overlay, plane 1 = red body (planes 2..31 disabled at Y=0xD8) */
     sat[0] = 171; sat[1] = 112; sat[2] = 4; sat[3] = 0;
     sat[4] = 171; sat[5] = 112; sat[6] = 0; sat[7] = 0;
-    sat[8] = 0xD8; sat[9] = 0;  sat[10] = 0; sat[11] = 0;
-    msx_ldirvm(VRAM_SPR_ATTR, sat, 12);
+    msx_ldirvm(VRAM_SPR_ATTR, sat, 8);
 }
 
 static void move_car(uint8_t x) {
-    msx_wrtvrm(VRAM_SPR_ATTR + 1, x);
-    msx_wrtvrm(VRAM_SPR_ATTR + 5, x);
+    vdp_poke(VRAM_SPR_ATTR + 1, x);
+    vdp_poke(VRAM_SPR_ATTR + 5, x);
 }
 
 /*
