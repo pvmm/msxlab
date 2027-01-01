@@ -1185,6 +1185,642 @@ void main(void) {
     }
 }`,
   },
+  {
+    id: 'c-msx2p-bending-road',
+    title: 'MSX2+ Bending Road (SCREEN 5 Raster)',
+    mode: 'c',
+    category: 'C (SDCC)',
+    screenMode: 'SCREEN 5 (MSX2+)',
+    description: 'Fake 3D OutRun-style road in MSX2+ SCREEN 5 (256x212, 16 colors). A Z80 raster loop updates V9958 horizontal scroll registers R#26 (8px coarse) and R#27 (0-7px fine) per scanline via S#2 HR/VR polling, while palette cycling drives forward motion with zero VRAM redraws.',
+    controls: 'Set WebMSX machine to MSX2+ or turbo R · Left / Right arrows: bend the road',
+    code: `#include <stdint.h>
+#include "msx.h"
+
+/*
+ * MSX2+ SCREEN 5 Fake-3D Bending Road (C + inline Z80 ASM)
+ *
+ * Requires an MSX2+ or turbo R (V9958 VDP). In WebMSX, switch the
+ * machine selector to MSX2+ or turbo R before running.
+ *
+ * Techniques used:
+ *   - SCREEN 5 (256x212, 16 colors, 128 bytes/row, Page 0 VRAM)
+ *   - V9958 R#25 bit 1 (MSK=1) hides the leftmost 8-pixel scroll seam
+ *   - V9958 R#26 (bits 5..0 = 8px left shift) + R#27 (bits 2..0 = 0..7px
+ *     right shift) updated every scanline via S#2 HR/VR polling
+ *   - V9958 RGB333 palette cycling for zero-redraw forward road motion
+ *   - Sprite Mode 2 (16x16 magnified to 32x32) fixed player sports car
+ */
+
+#define SKY_LINES       96
+#define ROAD_LINES      116     /* y = 96..211 */
+#define SCREEN_BYTES    128     /* 256 px / 2 pixels per byte */
+#define MAX_CURVE       56
+
+/* SCREEN 5 default Sprite Mode 2 VRAM layout (Page 0) */
+#define VRAM_SPR_COL    0x7400
+#define VRAM_SPR_ATTR   0x7600
+#define VRAM_SPR_PAT    0x7800
+
+/* Precomputed quadratic perspective weights (0..127) and step deltas (0..3) */
+static uint8_t curve_weight[ROAD_LINES];
+static uint8_t curve_dw[ROAD_LINES];
+
+/* Interleaved [R#26, R#27] pairs per road scanline for fast HBLANK burst */
+static uint8_t road_regs[ROAD_LINES * 2];
+
+/* Sky parallax scroll registers (moves opposite to road curve) */
+static uint8_t sky_r26 = 0;
+static uint8_t sky_r27 = 0;
+
+/* Scratch 128-byte scanline buffer for initial Page 0 drawing */
+static uint8_t line_buf[SCREEN_BYTES];
+
+/* Sports car 16x16 Sprite Mode 2 patterns (plane 0 = body, plane 1 = trim) */
+static const uint8_t car_body_pat[32] = {
+    /* Top-left 8x8 */
+    0x00, 0x00, 0x03, 0x07, 0x0F, 0x1F, 0x3F, 0x7F,
+    /* Bottom-left 8x8 */
+    0xFF, 0xFF, 0xFF, 0xFF, 0x7F, 0x7E, 0x3C, 0x3C,
+    /* Top-right 8x8 */
+    0x00, 0x00, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC, 0xFE,
+    /* Bottom-right 8x8 */
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFE, 0x7E, 0x3C, 0x3C
+};
+
+static const uint8_t car_trim_pat[32] = {
+    /* Top-left 8x8: windshield glare + roof strip */
+    0x00, 0x00, 0x00, 0x00, 0x07, 0x0F, 0x00, 0x00,
+    /* Bottom-left 8x8: left taillight + rear grille */
+    0x00, 0x3C, 0x24, 0x00, 0x03, 0x00, 0x00, 0x00,
+    /* Top-right 8x8 */
+    0x00, 0x00, 0x00, 0x00, 0xE0, 0xF0, 0x00, 0x00,
+    /* Bottom-right 8x8: right taillight + rear grille */
+    0x00, 0x3C, 0x24, 0x00, 0xC0, 0x00, 0x00, 0x00
+};
+
+/* Row-by-row color indices for Sprite Mode 2 (0x7400) */
+static const uint8_t car_body_col[16] = {
+    1, 1, 1, 1, 5, 5, 15, 15,
+    15, 15, 15, 8, 8, 1, 1, 1
+};
+
+static const uint8_t car_trim_col[16] = {
+    0, 0, 0, 0, 12, 7, 0, 0,
+    0, 11, 12, 0, 12, 0, 0, 0
+};
+
+/* Initial RGB333 palette (3 bits each: R, G, B in 0..7) */
+static const uint8_t base_palette[16][3] = {
+    { 0, 0, 0 }, /*  0: transparent / black */
+    { 1, 1, 1 }, /*  1: dark tire / shadow */
+    { 0, 4, 1 }, /*  2: grass A (medium green) */
+    { 0, 5, 2 }, /*  3: grass B (light green) */
+    { 1, 3, 7 }, /*  4: upper sky blue */
+    { 3, 5, 7 }, /*  5: lower sky / cyan */
+    { 3, 2, 2 }, /*  6: mountain silhouette */
+    { 7, 7, 5 }, /*  7: clouds / sun halo */
+    { 6, 1, 1 }, /*  8: curb A (red) / dark red trim */
+    { 3, 3, 3 }, /*  9: asphalt A (dark gray) */
+    { 4, 4, 4 }, /* 10: asphalt B (light gray) */
+    { 7, 6, 1 }, /* 11: bright yellow */
+    { 7, 7, 7 }, /* 12: curb B (white) */
+    { 7, 6, 1 }, /* 13: center dash A (cycles yellow <-> asphalt) */
+    { 4, 4, 4 }, /* 14: center dash B (cycles asphalt <-> yellow) */
+    { 7, 1, 1 }  /* 15: car bright red */
+};
+
+static void vdp_reg_out(uint8_t reg, uint8_t val) __naked {
+#pragma save
+#pragma disable_warning 85
+    (void)reg;
+    (void)val;
+#pragma restore
+__asm
+    ; __sdcccall(1): A = reg, L = val
+    ld   b, a
+    ld   a, (0x0007)            ; BIOS VDP_DW
+    inc  a
+    ld   c, a                   ; C = VDP control port (0x99)
+    di
+    out  (c), l                 ; data byte
+    ld   a, b
+    or   #0x80                  ; register select bit
+    nop
+    out  (c), a
+    ei
+    ret
+__endasm;
+}
+
+/* Write a single V9958 RGB333 palette entry via R#16 and port 0x9A */
+static void vdp_pal_write(uint8_t idx, uint8_t rb, uint8_t g) __naked {
+#pragma save
+#pragma disable_warning 85
+    (void)idx;
+    (void)rb;
+    (void)g;
+#pragma restore
+__asm
+    ; __sdcccall(1): A = idx, L = rb ((R<<4)|B), (sp+2) = g
+    push ix
+    ld   ix, #0
+    add  ix, sp
+    ld   d, a                   ; D = idx
+    ld   e, l                   ; E = rb
+    ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
+    inc  a
+    ld   c, a                   ; C = 0x99 (control)
+    di
+    out  (c), d                 ; select palette register index
+    ld   a, #0x90               ; R#16 | 0x80
+    nop
+    out  (c), a
+    inc  c                      ; C = 0x9A (palette data)
+    out  (c), e                 ; (R << 4) | B
+    ld   a, 4(ix)               ; G
+    nop
+    out  (c), a
+    ei
+    pop  ix
+    pop  hl                     ; return addr
+    inc  sp                     ; callee cleanup (g)
+    jp   (hl)
+__endasm;
+}
+
+static void set_rgb(uint8_t idx, uint8_t r, uint8_t g, uint8_t b) {
+    vdp_pal_write(idx, (uint8_t)(((uint8_t)(r & 7) << 4) | (uint8_t)(b & 7)), (uint8_t)(g & 7));
+}
+
+static void init_palette(void) {
+    uint8_t i;
+    for (i = 0; i < 16; i++) {
+        set_rgb(i, base_palette[i][0], base_palette[i][1], base_palette[i][2]);
+    }
+}
+
+/* Swap paired road/grass/curb/dash colors for forward 3D motion */
+static void update_road_palette(uint8_t phase) {
+    if (phase == 0) {
+        set_rgb(2,  0, 4, 1); set_rgb(3,  0, 5, 2); /* grass */
+        set_rgb(8,  6, 1, 1); set_rgb(12, 7, 7, 7); /* curb */
+        set_rgb(9,  3, 3, 3); set_rgb(10, 4, 4, 4); /* asphalt */
+        set_rgb(13, 7, 6, 1); set_rgb(14, 4, 4, 4); /* center dash */
+    } else {
+        set_rgb(2,  0, 5, 2); set_rgb(3,  0, 4, 1); /* grass */
+        set_rgb(8,  7, 7, 7); set_rgb(12, 6, 1, 1); /* curb */
+        set_rgb(9,  4, 4, 4); set_rgb(10, 3, 3, 3); /* asphalt */
+        set_rgb(13, 4, 4, 4); set_rgb(14, 7, 6, 1); /* center dash */
+    }
+}
+
+/* Pack two 4-bit SCREEN 5 pixels into line_buf */
+static void put_px(uint8_t x, uint8_t color) {
+    uint8_t idx = (uint8_t)(x >> 1);
+    if (x & 1) {
+        line_buf[idx] = (uint8_t)((line_buf[idx] & 0xF0) | (color & 0x0F));
+    } else {
+        line_buf[idx] = (uint8_t)((line_buf[idx] & 0x0F) | (uint8_t)(color << 4));
+    }
+}
+
+/* Fill entire 256-pixel scanline buffer with one color */
+static void fill_line(uint8_t color) {
+    uint8_t b = (uint8_t)((uint8_t)(color << 4) | (color & 0x0F));
+    uint8_t i;
+    for (i = 0; i < SCREEN_BYTES; i++) {
+        line_buf[i] = b;
+    }
+}
+
+/* Seamless 256-px mountain ridge height at column x */
+static uint8_t mountain_top(uint8_t x) {
+    /* Triangle-wave peaks tiled across 256 px so parallax wraps cleanly */
+    uint8_t p1 = (uint8_t)(x & 63);
+    uint8_t h1 = (p1 < 32) ? p1 : (uint8_t)(63 - p1);
+    uint8_t p2 = (uint8_t)((x + 20) & 127);
+    uint8_t h2 = (p2 < 64) ? (uint8_t)(p2 >> 1) : (uint8_t)((127 - p2) >> 1);
+    uint8_t h = (uint8_t)((uint8_t)(h1 >> 1) + (uint8_t)(h2 >> 1));
+    return (uint8_t)(90 - h);
+}
+
+/* Draw sky, sun, clouds, and straight perspective road once to Page 0 */
+static void draw_scene(void) {
+    uint16_t y;
+    uint16_t x;
+    uint8_t d;
+
+    /* Sky (y = 0..95) */
+    for (y = 0; y < SKY_LINES; y++) {
+        uint8_t sky_c = (y < 48) ? 4 : 5;
+        uint8_t mtop;
+        fill_line(sky_c);
+
+        /* Subtle dither band between upper and lower sky */
+        if (y >= 44 && y < 52 && (y & 1)) {
+            for (x = 0; x < 256; x += 2) {
+                put_px((uint8_t)x, 5);
+            }
+        }
+
+        /* Warm sun at (180, 52) */
+        if (y >= 34 && y <= 70) {
+            int16_t dy = (int16_t)y - 52;
+            int16_t dy2 = dy * dy;
+            for (x = 162; x <= 198; x++) {
+                int16_t dx = (int16_t)x - 180;
+                int16_t dist2 = dx * dx + dy2;
+                if (dist2 <= 169) {
+                    put_px((uint8_t)x, 11);
+                } else if (dist2 <= 324 && (((uint8_t)x + (uint8_t)y) & 1)) {
+                    put_px((uint8_t)x, 7);
+                }
+            }
+        }
+
+        /* Simple layered clouds */
+        if (y >= 20 && y <= 34) {
+            for (x = 32; x < 84; x++) {
+                uint8_t cy = (uint8_t)(y - 20);
+                if (cy >= 6 || (x >= 44 && x < 72)) {
+                    put_px((uint8_t)x, 7);
+                }
+            }
+        }
+        if (y >= 16 && y <= 28) {
+            for (x = 128; x < 164; x++) {
+                uint8_t cy = (uint8_t)(y - 16);
+                if (cy >= 5 || (x >= 136 && x < 156)) {
+                    put_px((uint8_t)x, 7);
+                }
+            }
+        }
+
+        /* Seamless distant mountain range */
+        for (x = 0; x < 256; x++) {
+            mtop = mountain_top((uint8_t)x);
+            if ((uint8_t)y >= mtop) {
+                put_px((uint8_t)x, (uint8_t)(((uint8_t)y > mtop + 10) ? 2 : 6));
+            }
+        }
+
+        msx_ldirvm((uint16_t)(y * SCREEN_BYTES), line_buf, SCREEN_BYTES);
+    }
+
+    /* Straight perspective road centered at x = 128 (y = 96..211) */
+    for (d = 0; d < ROAD_LINES; d++) {
+        uint8_t band = (uint8_t)(((uint16_t)640 / (uint16_t)(d + 10)) & 1);
+        uint8_t c_grass = band ? 2 : 3;
+        uint8_t c_curb  = band ? 8 : 12;
+        uint8_t c_road  = band ? 9 : 10;
+        uint8_t c_dash  = band ? 13 : 14;
+
+        uint8_t hw = (uint8_t)(8 + (uint16_t)d * 68 / 115);   /* road half-width */
+        uint8_t cw = (uint8_t)(2 + (uint16_t)d * 9 / 115);    /* curb width */
+        uint8_t dw = (d >= 16) ? (uint8_t)(1 + (uint16_t)d * 3 / 115) : 0;
+
+        uint16_t lx = (uint16_t)(128 - hw);
+        uint16_t rx = (uint16_t)(128 + hw);
+        uint16_t lcx = (lx > cw) ? (uint16_t)(lx - cw) : 0;
+        uint16_t rcx = (uint16_t)(rx + cw);
+
+        fill_line(c_grass);
+        for (x = lcx; x < rcx; x++) {
+            uint8_t col;
+            if (x < lx || x >= rx) {
+                col = c_curb;
+            } else if (dw && x >= (uint16_t)(128 - dw) && x < (uint16_t)(128 + dw)) {
+                col = c_dash;
+            } else {
+                col = c_road;
+            }
+            put_px((uint8_t)x, col);
+        }
+
+        msx_ldirvm((uint16_t)((uint16_t)(SKY_LINES + d) * SCREEN_BYTES), line_buf, SCREEN_BYTES);
+    }
+}
+
+/*
+ * Fast zero-multiply scroll table builder.
+ * Walks bottom-to-top using precomputed quadratic weight deltas (0..3)
+ * and encodes signed horizontal shift dx into V9958 R#26/R#27.
+ */
+static void compute_scroll_tables(int16_t curve) {
+    int16_t acc = 0;
+    int16_t c2 = (int16_t)(curve + curve);
+    int16_t c3 = (int16_t)(c2 + curve);
+    uint8_t *dst = &road_regs[(ROAD_LINES - 1) * 2 + 1];
+    uint8_t i = ROAD_LINES;
+
+    while (i--) {
+        uint8_t w = curve_dw[i];
+        int8_t dx;
+        uint8_t r27;
+        if (w == 1) acc += curve;
+        else if (w == 2) acc += c2;
+        else if (w == 3) acc += c3;
+
+        dx = (int8_t)(acc >> 7);
+        r27 = (uint8_t)(dx & 7);
+        *dst-- = r27;
+        *dst-- = (uint8_t)(((int8_t)(r27 - dx) >> 3) & 0x3F);
+    }
+}
+
+static void init_car_sprite(void) {
+    uint8_t sat[12];
+    msx_sprite_mode(SPRITE_16X16_MAG);
+    msx_ldirvm(VRAM_SPR_PAT,      car_body_pat, 32);
+    msx_ldirvm(VRAM_SPR_PAT + 32, car_trim_pat, 32);
+    msx_ldirvm(VRAM_SPR_COL,      car_trim_col, 16);
+    msx_ldirvm(VRAM_SPR_COL + 16, car_body_col, 16);
+
+    /* Plane 0 = trim overlay, plane 1 = red body, plane 2 = Mode 2 terminator (0xD8) */
+    sat[0] = 171; sat[1] = 112; sat[2] = 4; sat[3] = 0;
+    sat[4] = 171; sat[5] = 112; sat[6] = 0; sat[7] = 0;
+    sat[8] = 0xD8; sat[9] = 0;  sat[10] = 0; sat[11] = 0;
+    msx_ldirvm(VRAM_SPR_ATTR, sat, 12);
+}
+
+static void move_car(uint8_t x) {
+    msx_wrtvrm(VRAM_SPR_ATTR + 1, x);
+    msx_wrtvrm(VRAM_SPR_ATTR + 5, x);
+}
+
+/*
+ * Disable interrupts, apply sky parallax, and arm V9958 R#19 horizontal
+ * line latch (S#1 bit 0 = FH) for scanline 94 (1 line above the horizon).
+ * Doing this before compute_scroll_tables() lets the table rebuild run
+ * freely across the rest of VBLANK plus all 94 sky scanlines.
+ */
+static void prepare_raster_frame(void) __naked {
+__asm
+    ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
+    inc  a
+    ld   c, a                   ; C = VDP control port (0x99)
+
+    di
+
+    ; Apply sky parallax and sky-blue left-mask border (R#7 = 4)
+    ld   a, (_sky_r26)
+    out  (c), a
+    ld   a, #0x9A               ; R#26 | 0x80
+    nop
+    out  (c), a
+    ld   a, (_sky_r27)
+    out  (c), a
+    ld   a, #0x9B               ; R#27 | 0x80
+    nop
+    out  (c), a
+    ld   a, #4
+    out  (c), a
+    ld   a, #0x87               ; R#7 | 0x80
+    nop
+    out  (c), a
+
+    ; Select S#1 (R#15 = 1) and read it to clear any stale FH flag
+    ld   a, #1
+    out  (c), a
+    ld   a, #0x8F
+    nop
+    out  (c), a
+    in   a, (c)
+
+    ; Latch FH via R#0 bit 4 (IE1 = 1); safe because CPU is in DI
+    ld   a, (0xF3DF)            ; RG0SAV
+    or   #0x10
+    out  (c), a
+    ld   a, #0x80               ; R#0 | 0x80
+    nop
+    out  (c), a
+    ret
+__endasm;
+}
+
+/*
+ * Wait for the horizon line latch (S#1 FH at scanline 94), then run the
+ * per-scanline V9958 R#26/R#27 raster burst for all 116 road scanlines.
+ * Always clears FH, disables IE1, and restores R#15 = 0 (S#0) before EI
+ * so the MSX BIOS H.TIMI VBLANK handler runs immediately on return.
+ */
+static void finish_road_raster(void) __naked {
+__asm
+    ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
+    inc  a
+    ld   c, a                   ; C = VDP control port (0x99)
+
+    ; Wait until R#19 horizon interrupt line (94) sets S#1 bit 0 (FH)
+90001$:
+    in   a, (c)
+    bit  0, a
+    jr   z, 90001$
+
+    ; Switch left-mask color to grass green (R#7 = 2) and select S#2 (R#15 = 2)
+    ld   a, #2
+    out  (c), a
+    ld   a, #0x87
+    nop
+    out  (c), a
+    ld   a, #2
+    out  (c), a
+    ld   a, #0x8F
+    nop
+    out  (c), a
+
+    ; Leave line 94 HBLANK cleanly so the loop starts on line 95 -> line 96
+90002$:
+    in   a, (c)
+    bit  6, a
+    jr   nz, 90007$
+    bit  5, a
+    jr   nz, 90002$
+
+    ; Road raster loop: 116 scanlines, pre-fetching [R#26, R#27] during HR==0
+    ld   hl, #_road_regs
+    ld   b, #116
+90004$:
+    ld   d, (hl)                ; 7T: R#26 coarse shift (8px units)
+    inc  hl
+    ld   e, (hl)                ; 7T: R#27 fine shift (0..7px)
+    inc  hl
+
+    ; Wait for HR == 1 (HBLANK before next scanline)
+90005$:
+    in   a, (c)
+    bit  6, a                   ; VR == 1 -> VBLANK reached, exit safely
+    jr   nz, 90007$
+    bit  5, a
+    jr   z, 90005$
+
+    ; Tight 62T burst: write R#26 then R#27
+    out  (c), d
+    ld   a, #0x9A               ; R#26 | 0x80
+    out  (c), a
+    out  (c), e
+    ld   a, #0x9B               ; R#27 | 0x80
+    out  (c), a
+
+    ; Wait for HR == 0 so we do not re-trigger on the same HBLANK
+90006$:
+    in   a, (c)
+    bit  6, a
+    jr   nz, 90007$
+    bit  5, a
+    jr   nz, 90006$
+
+    djnz 90004$
+
+90007$:
+    ; Wait until line 211 completes and VBLANK (VR == 1) begins
+90008$:
+    in   a, (c)
+    bit  6, a
+    jr   z, 90008$
+
+    ; Prepare next frame sky scroll and border right at VBLANK start
+    ld   a, (_sky_r26)
+    out  (c), a
+    ld   a, #0x9A               ; R#26 = sky parallax
+    nop
+    out  (c), a
+    ld   a, (_sky_r27)
+    out  (c), a
+    ld   a, #0x9B               ; R#27 = sky parallax
+    nop
+    out  (c), a
+    ld   a, #4
+    out  (c), a
+    ld   a, #0x87               ; R#7 = sky blue
+    nop
+    out  (c), a
+
+    ; Disable IE1 (R#0 bit 4 = 0), clear latched FH via S#1, restore S#0
+    ld   a, (0xF3DF)            ; RG0SAV (IE1 = 0)
+    and  #0xEF
+    out  (c), a
+    ld   a, #0x80
+    nop
+    out  (c), a
+    ld   a, #1
+    out  (c), a
+    ld   a, #0x8F               ; R#15 = 1 (S#1)
+    nop
+    out  (c), a
+    in   a, (c)                 ; clear latched FH
+    xor  a
+    out  (c), a
+    ld   a, #0x8F               ; R#15 = 0 (S#0 for BIOS VBLANK ISR!)
+    nop
+    out  (c), a
+
+    ei
+    ret
+__endasm;
+}
+
+void main(void) {
+    uint8_t d;
+    int16_t curve = 0;
+    int16_t prev_curve = 0;
+    uint8_t car_x;
+    uint8_t prev_car_x = 112;
+    uint8_t frame = 0;
+    uint8_t phase = 0;
+    uint8_t dir;
+
+    /* MSX Main ROM 0x002D: 0=MSX1, 1=MSX2, 2=MSX2+, 3=turbo R */
+    if (*(const uint8_t *)0x002D < 2) {
+        msx_chgmod(1);
+        msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+        msx_cls();
+        msx_posit(3, 10);
+        msx_print("MSX2+ OR TURBO R REQUIRED!");
+        msx_posit(3, 12);
+        msx_print("SELECT MSX2+ IN WEBMSX.");
+        while (1) {
+            msx_wait_vblank();
+        }
+    }
+
+    /* Precompute quadratic perspective bend weights (0..127) and deltas */
+    for (d = 0; d < ROAD_LINES; d++) {
+        uint16_t inv = (uint16_t)(ROAD_LINES - 1 - d);
+        curve_weight[d] = (uint8_t)((inv * inv) / 104);
+    }
+    for (d = 0; d < ROAD_LINES - 1; d++) {
+        curve_dw[d] = (uint8_t)(curve_weight[d] - curve_weight[d + 1]);
+    }
+    curve_dw[ROAD_LINES - 1] = 0;
+
+    msx_chgmod(5);              /* SCREEN 5: 256x212, 16 colors */
+    msx_color(12, 4, 4);
+    init_palette();
+
+    /* Enable V9958 left 8-pixel mask (R#25 bit 1 = MSK) */
+    vdp_reg_out(25, 0x02);
+    *(volatile uint8_t *)0xFFFA = 0x02; /* RG25SAV mirror */
+
+    /* Configure horizon scanline latch at y = 94 (with R#23 vertical scroll = 0) */
+    vdp_reg_out(23, 0);
+    vdp_reg_out(19, 94);
+
+    draw_scene();
+    init_car_sprite();
+    compute_scroll_tables(0);
+
+    /* Sync once to VBLANK before entering the steady-state 1-frame loop */
+    msx_wait_vblank();
+
+    while (1) {
+        /*
+         * We arrive here right after finish_road_raster() hit VBLANK (line 212)
+         * and executed EI, so BIOS H.TIMI has already serviced this frame.
+         * Do NOT call msx_wait_vblank() here or we would skip every other frame.
+         */
+        dir = msx_gtstck(0);
+        if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
+            if (curve > -MAX_CURVE) curve -= 2;
+        } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
+            if (curve < MAX_CURVE) curve += 2;
+        } else {
+            /* Relax smoothly back toward a straight road */
+            if (curve > 0) curve--;
+            else if (curve < 0) curve++;
+        }
+
+        /* Cycle road palette every 4 frames for forward motion */
+        frame++;
+        if ((frame & 3) == 0) {
+            phase ^= 1;
+            update_road_palette(phase);
+        }
+
+        /* Nudge sports car slightly into the turn */
+        car_x = (uint8_t)(112 + (curve / 8));
+        if (car_x != prev_car_x) {
+            move_car(car_x);
+            prev_car_x = car_x;
+        }
+
+        /* Compute sky parallax registers (opposite direction to curve) */
+        {
+            int16_t sky_dx = (int16_t)(-(curve / 4));
+            uint8_t sr27 = (uint8_t)(sky_dx & 7);
+            sky_r27 = sr27;
+            sky_r26 = (uint8_t)(((int16_t)sr27 - sky_dx) >> 3) & 0x3F;
+        }
+
+        /* Arm R#19 horizon latch, rebuild road table during VBLANK+sky, draw raster */
+        prepare_raster_frame();
+        if (curve != prev_curve) {
+            compute_scroll_tables(curve);
+            prev_curve = curve;
+        }
+        finish_road_raster();
+    }
+}`,
+  },
 ];
 
 export const REFERENCE_ITEMS: ReferenceItem[] = [
