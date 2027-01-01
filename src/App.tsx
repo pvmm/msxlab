@@ -1140,6 +1140,30 @@ export default function App() {
   };
 
   const handleLoadExample = (example: ExamplePen, autoRun: boolean) => {
+    const machineRank: Record<MsxMachine, number> = {
+      MSX1: 0,
+      MSX2: 1,
+      MSX2P: 2,
+      MSXTR: 3,
+    };
+    const machineLabel: Record<MsxMachine, string> = {
+      MSX1: 'MSX1',
+      MSX2: 'MSX2',
+      MSX2P: 'MSX2+',
+      MSXTR: 'turbo R',
+    };
+    const targetMachine = example.machine;
+    const needsMachineSwitch = Boolean(
+      targetMachine && machineRank[settings.machine] < machineRank[targetMachine]
+    );
+
+    if (needsMachineSwitch && targetMachine) {
+      setWmsxReady(false);
+      setSettings((prev) => ({ ...prev, machine: targetMachine }));
+      pushLog(`Switching WebMSX to ${machineLabel[targetMachine]} for "${example.title}"`, 'system');
+      showToast(`Switching WebMSX to ${machineLabel[targetMachine]}`);
+    }
+
     setTitle(example.title);
     setMode(example.mode);
     setIsAddingFile(false);
@@ -1160,12 +1184,22 @@ export default function App() {
       setActiveFile(nextActive);
       setCode(nextCode);
       if (autoRun) {
-        window.setTimeout(() => executeRun(nextCode, example.mode, files), 40);
+        if (needsMachineSwitch) {
+          pendingRunRef.current = { code: nextCode, mode: example.mode, files };
+          setLayout((prev) => (prev.minimized ? { ...prev, minimized: false } : prev));
+        } else {
+          window.setTimeout(() => executeRun(nextCode, example.mode, files), 40);
+        }
       }
     } else {
       setCode(example.code);
       if (autoRun) {
-        window.setTimeout(() => executeRun(example.code, example.mode), 40);
+        if (needsMachineSwitch) {
+          pendingRunRef.current = { code: example.code, mode: example.mode };
+          setLayout((prev) => (prev.minimized ? { ...prev, minimized: false } : prev));
+        } else {
+          window.setTimeout(() => executeRun(example.code, example.mode), 40);
+        }
       }
     }
   };

@@ -74,6 +74,7 @@ export interface ExamplePen {
   mode: PenMode;
   category: 'Games' | 'Graphics' | 'Audio' | 'Starter' | 'Assembly' | 'C (SDCC)';
   screenMode: string;
+  machine?: MsxMachine;
   description: string;
   controls?: string;
   code: string;

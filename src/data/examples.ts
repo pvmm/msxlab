@@ -1191,8 +1191,9 @@ void main(void) {
     mode: 'c',
     category: 'C (SDCC)',
     screenMode: 'SCREEN 5 (MSX2+)',
+    machine: 'MSX2P',
     description: 'Fake 3D OutRun-style road in MSX2+ SCREEN 5 (256x212, 16 colors). A Z80 raster loop updates V9958 horizontal scroll registers R#26 (8px coarse) and R#27 (0-7px fine) per scanline via S#2 HR/VR polling, while palette cycling drives forward motion with zero VRAM redraws.',
-    controls: 'Set WebMSX machine to MSX2+ or turbo R · Left / Right arrows: bend the road',
+    controls: 'Left / Right arrows: bend the road',
     code: `#include <stdint.h>
 #include "msx.h"
 
