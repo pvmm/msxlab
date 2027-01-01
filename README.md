@@ -62,4 +62,5 @@ MSXLab is configured for zero-config static hosting on GitHub Pages (both `https
 
 - [`AGENTS.md`](./AGENTS.md) — Engineering conventions, architecture invariants, and verification workflow for contributors and AI coding agents.
 - [`docs/architecture.md`](./docs/architecture.md) — Workspace layout, persistent WebMSX iframe bridge, editor internals, and persistence details.
-- [`docs/c-and-msx-h.md`](./docs/c-and-msx-h.md) — Client-side SDCC WebAssembly C toolchain pipeline, ROM memory map, and full `msx.h` API reference.
+- [`docs/c-and-msx-h.md`](./docs/c-and-msx-h.md) — Client-side SDCC WebAssembly C toolchain pipeline, ROM memory map, full `msx.h` API reference, and step-by-step instructions for compiling exported `.c` files locally.
+- [`docs/sdk/`](./docs/sdk/) — Standalone `msx.h` and `crt0.s` files for building exported C programs locally with desktop SDCC.

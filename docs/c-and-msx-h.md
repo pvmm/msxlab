@@ -66,3 +66,100 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 
 - **Palette colors**: `MSX_TRANSPARENT`, `MSX_BLACK`, `MSX_MED_GREEN`, `MSX_LIGHT_GREEN`, `MSX_DARK_BLUE`, `MSX_LIGHT_BLUE`, `MSX_DARK_RED`, `MSX_CYAN`, `MSX_MED_RED`, `MSX_LIGHT_RED`, `MSX_DARK_YELLOW`, `MSX_LIGHT_YELLOW`, `MSX_DARK_GREEN`, `MSX_MAGENTA`, `MSX_GRAY`, `MSX_WHITE`.
 - **Stick directions**: `STICK_CENTER`, `STICK_UP`, `STICK_UP_RIGHT`, `STICK_RIGHT`, `STICK_DN_RIGHT`, `STICK_DOWN`, `STICK_DN_LEFT`, `STICK_LEFT`, `STICK_UP_LEFT`.
+
+---
+
+## Compiling Exported `.c` Files Locally
+
+When you click **Export → Source file (`.c`)**, MSXLab downloads your C source file (for example, `program.c`). Because `msx.h` and `crt0.s` are injected automatically inside the browser, compiling that exported `.c` file locally on your computer requires **SDCC** plus the standalone runtime files in [`docs/sdk/`](./sdk/).
+
+### 1. Install SDCC (4.2 or newer)
+
+- **macOS (Homebrew)**: `brew install sdcc`
+- **Ubuntu / Debian**: `sudo apt install sdcc`
+- **Windows**: Download the installer from [sdcc.sourceforge.net](https://sdcc.sourceforge.net/) and ensure `sdcc` and `sdasz80` are on your `PATH`.
+
+> **Important:** The BIOS stubs in `crt0.s` target SDCC 4.x's `__sdcccall(1)` calling convention (the default in SDCC 4.2+). Check your version with `sdcc --version`.
+
+### 2. Copy the MSXLab SDK Files
+
+Place [`docs/sdk/msx.h`](./sdk/msx.h) and [`docs/sdk/crt0.s`](./sdk/crt0.s) in the same directory as your exported `program.c`:
+
+```text
+my-msx-game/
+├── crt0.s
+├── msx.h
+└── program.c
+```
+
+### 3. Assemble `crt0.s` and Compile `program.c`
+
+Run `sdasz80` once on `crt0.s`, then compile and link with `sdcc`:
+
+```bash
+# 1. Assemble the MSX cartridge header & BIOS wrappers
+sdasz80 -g -o crt0.rel crt0.s
+
+# 2. Compile and link your exported C file into an Intel HEX image
+sdcc -mz80 --std-c11 --no-std-crt0 --opt-code-size -I. \
+  --code-loc 0x4010 --data-loc 0xC000 \
+  crt0.rel program.c -o program.ihx
+```
+
+If you are using SDCC 4.2–4.5 and want to be explicit about the calling convention, you can also pass `--sdcccall 1`.
+
+### 4. Convert `.ihx` into a Padded `.rom` Cartridge
+
+MSX emulators and flashcarts expect a raw binary cartridge image mapped at `0x4000`, padded to **16 KB** (`16,384` bytes) or **32 KB** (`32,768` bytes) with `0xFF`:
+
+#### Option A: Using GNU `objcopy` (Linux / WSL / Binutils)
+
+```bash
+# For ROMs up to 16 KB (0x4000..0x7FFF):
+objcopy -I ihex -O binary --gap-fill 0xFF --pad-to 0x8000 program.ihx program.rom
+
+# If your program exceeds 16 KB (up to 32 KB, 0x4000..0xBFFF):
+objcopy -I ihex -O binary --gap-fill 0xFF --pad-to 0xC000 program.ihx program.rom
+```
+
+#### Option B: Using Python 3 (macOS / Linux / Windows)
+
+If you don't have GNU `objcopy` installed, run this cross-platform script to turn `program.ihx` into a properly padded 16 KB / 32 KB / 48 KB `.rom`:
+
+```bash
+python3 - << 'EOF'
+base = 0x4000
+mem = {}
+ext = 0
+for line in open("program.ihx"):
+    line = line.strip()
+    if not line.startswith(":"):
+        continue
+    n = int(line[1:3], 16)
+    addr = int(line[3:7], 16)
+    rtype = int(line[7:9], 16)
+    if rtype == 0:
+        for i in range(n):
+            off = ext + addr + i - base
+            if 0 <= off < 0xC000:
+                mem[off] = int(line[9 + i * 2 : 11 + i * 2], 16)
+    elif rtype == 4:
+        ext = int(line[9:13], 16) << 16
+    elif rtype == 1:
+        break
+
+end = max(mem.keys(), default=0) + 1
+size = 16384 if end <= 16384 else (32768 if end <= 32768 else 49152)
+rom = bytearray([0xFF] * size)
+for off, val in mem.items():
+    if off < size:
+        rom[off] = val
+open("program.rom", "wb").write(rom)
+print(f"Wrote program.rom ({size // 1024} KB, header={rom[:2].decode('ascii', 'ignore')})")
+EOF
+```
+
+### 5. Run the `.rom`
+
+Load `program.rom` directly in **openMSX**, **WebMSX**, on a real MSX flashcartridge, or drag/import it back into MSXLab via **Load Media** in the WebMSX toolbar.
+
