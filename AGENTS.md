@@ -47,6 +47,7 @@ Note: `src/components/EmulatorPane.tsx` and the pure-JS VDP/PSG modules (`src/em
    - `docs/sdk/msx.h` and `docs/sdk/crt0.s` are the **single source of truth**, imported via `?raw` in `src/emulator/sdcc/sdk.ts`—do not duplicate them inline in TypeScript.
    - `msx.h` and standard headers are written into Emscripten MEMFS under `/include`; project files are mounted under `/project/<path>` with `-I/project -I/include` so local headers and subdirectories resolve naturally and override built-ins if desired. C inputs are normalized with a trailing newline before passing to `mcpp` to prevent EOF preprocessor warnings.
    - `public/sdcc/<version>/` WASM artifacts must remain excluded from Vite bundling (`public/` static serving + `import(/* @vite-ignore */ ...)`). See `docs/sdcc-toolchains-and-profiles.md` before upgrading SDCC.
+   - **SDK Documentation & Reference Synchronization**: Whenever any new C SDK function or assembly helper is created in `docs/sdk/msx.h` and `docs/sdk/crt0.s`, you must simultaneously update `src/emulator/sdcc/sdk.ts` (`MSX_C_HELPERS`) and `src/data/examples.ts` (`REFERENCE_ITEMS`).
 
 ## Verification
 
