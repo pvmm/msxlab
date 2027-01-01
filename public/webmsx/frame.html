@@ -73,6 +73,11 @@
       body.hide-wmsx-bar #wmsx-bar {
         display: none !important;
       }
+      /* Allow WebMSX Help & Settings modal to scale down cleanly in smaller split panes */
+      #wmsx-modal.wmsx-show {
+        transform: scale(var(--wmsx-modal-scale, 1)) !important;
+        transform-origin: center center !important;
+      }
     </style>
   </head>
   <body class="hide-wmsx-bar">
@@ -307,5 +312,33 @@
       })();
     </script>
     <script src="wmsx.js"></script>
+    <script>
+      (function () {
+        // Stock WebMSX SettingsDialog.position() returns false and hides the dialog
+        // whenever the viewport is smaller than 537x434px. Patch it to scale to fit.
+        if (window.wmsx && typeof window.wmsx.SettingsDialog === 'function') {
+          var OrigSettingsDialog = window.wmsx.SettingsDialog;
+          window.wmsx.SettingsDialog = function (parentEl, controllersHub, peripheralControls, machineTypeSocket) {
+            var dialog = new OrigSettingsDialog(parentEl, controllersHub, peripheralControls, machineTypeSocket);
+            var origPosition = dialog.position;
+            dialog.position = function () {
+              var modal = document.getElementById('wmsx-modal');
+              if (!modal || !parentEl) return origPosition.call(dialog);
+              var w = parentEl.clientWidth;
+              var h = parentEl.clientHeight;
+              if (w <= 0 || h <= 0) return false;
+              var usableW = Math.max(120, w - 16);
+              var usableH = Math.max(120, h - 16);
+              var scale = Math.min(1, usableW / 600, usableH / 440);
+              modal.style.top = Math.round((h - 440) / 2) + 'px';
+              modal.style.left = Math.round((w - 600) / 2) + 'px';
+              modal.style.setProperty('--wmsx-modal-scale', scale.toFixed(4));
+              return true;
+            };
+            return dialog;
+          };
+        }
+      })();
+    </script>
   </body>
 </html>
