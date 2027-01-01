@@ -1729,7 +1729,7 @@ __asm
 
     di
 
-    ; Apply sky parallax and sky-blue left-mask border (R#7 = 4)
+    ; Apply sky parallax (border stays black R#7 = 0)
     ld   a, (_sky_r26)
     out  (c), a
     ld   a, #0x9A               ; R#26 | 0x80
@@ -1738,11 +1738,6 @@ __asm
     ld   a, (_sky_r27)
     out  (c), a
     ld   a, #0x9B               ; R#27 | 0x80
-    nop
-    out  (c), a
-    ld   a, #4
-    out  (c), a
-    ld   a, #0x87               ; R#7 | 0x80
     nop
     out  (c), a
 
@@ -1783,12 +1778,7 @@ __asm
     bit  0, a
     jr   z, 90001$
 
-    ; Switch left-mask color to grass green (R#7 = 2) and select S#2 (R#15 = 2)
-    ld   a, #2
-    out  (c), a
-    ld   a, #0x87
-    nop
-    out  (c), a
+    ; Select S#2 (R#15 = 2) for HR/VR polling
     ld   a, #2
     out  (c), a
     ld   a, #0x8F
@@ -1845,7 +1835,7 @@ __asm
     bit  6, a
     jr   z, 90008$
 
-    ; Prepare next frame sky scroll and border right at VBLANK start
+    ; Prepare next frame sky scroll right at VBLANK start
     ld   a, (_sky_r26)
     out  (c), a
     ld   a, #0x9A               ; R#26 = sky parallax
@@ -1854,11 +1844,6 @@ __asm
     ld   a, (_sky_r27)
     out  (c), a
     ld   a, #0x9B               ; R#27 = sky parallax
-    nop
-    out  (c), a
-    ld   a, #4
-    out  (c), a
-    ld   a, #0x87               ; R#7 = sky blue
     nop
     out  (c), a
 
@@ -1921,7 +1906,7 @@ void main(void) {
     curve_dw[ROAD_LINES - 1] = 0;
 
     msx_chgmod(5);              /* SCREEN 5: 256x212, 16 colors */
-    msx_color(12, 4, 4);
+    msx_color(12, 0, 0);        /* Black border (R#7 = 0) */
     init_palette();
 
     /* Enable V9958 left 8-pixel mask (R#25 bit 1 = MSK) */
