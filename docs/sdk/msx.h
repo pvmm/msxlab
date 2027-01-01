@@ -66,7 +66,11 @@ void msx_print_u16(uint16_t n);
 void msx_print_hex8(uint8_t v);
 
 /* Timing & PSG sound */
+typedef void (*MsxVblankFn)(void);
+
 void msx_wait_vblank(void);
+void msx_vblank_set(MsxVblankFn fn);   /* Call C or Z80 asm routine on VBLANK (NULL clears) */
+void msx_vblank_clear(void);           /* Restore original BIOS H.TIMI hook */
 void msx_beep(void);
 void msx_gicini(void);
 void msx_wrtpsg(uint8_t reg, uint8_t val);

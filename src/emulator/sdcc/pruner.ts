@@ -441,8 +441,13 @@ function emitUserUnit(unit: ParsedUnit, keptIds: Set<number>): string {
 
 function emitCrt0Unit(unit: ParsedUnit, keptIds: Set<number>): string {
   const out: string[] = [...unit.preamble];
+  let lastArea = '_CODE';
   for (const b of unit.blocks) {
     if (keptIds.has(b.id)) {
+      if (b.area && b.area !== lastArea && b.areaDecl) {
+        out.push(b.areaDecl);
+        lastArea = b.area;
+      }
       out.push(...b.lines);
     }
   }

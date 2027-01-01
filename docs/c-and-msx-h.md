@@ -49,6 +49,9 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 ### Sound (AY-3-8910 PSG) & Timing
 
 - `void msx_wait_vblank(void)` — Halt Z80 CPU until the next vertical blank interrupt.
+- `MsxVblankFn` — Callback signature `typedef void (*MsxVblankFn)(void);` accepted by `msx_vblank_set()`.
+- `void msx_vblank_set(MsxVblankFn fn)` — Hook MSX BIOS `H.TIMI` (`0xFD9F`) to invoke a C function or Z80 assembly routine (`__naked` / external label ending in `RET`) on every VBLANK interrupt. All main registers (`AF`, `BC`, `DE`, `HL`, `IX`, `IY`) are saved and restored around the callback, and the original `H.TIMI` hook is chained automatically. Passing `NULL` uninstalls the hook.
+- `void msx_vblank_clear(void)` — Uninstall the VBLANK hook and restore the original 5-byte `H.TIMI` hook.
 - `void msx_beep(void)` — Play standard MSX BIOS beep.
 - `void msx_gicini(void)` — Initialize the AY-3-8910 PSG chip.
 - `void msx_wrtpsg(uint8_t reg, uint8_t val)` — Write `val` to PSG register `0`–`15`.

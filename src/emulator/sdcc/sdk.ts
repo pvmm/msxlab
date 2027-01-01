@@ -23,6 +23,8 @@ export const MSX_C_HELPERS: MsxCHelperDoc[] = [
   { label: 'msx_wrtpsg', detail: '(uint8_t reg, uint8_t val)', info: 'Write value to PSG register (0-15)' },
   { label: 'msx_rdpsg', detail: '(uint8_t reg)', info: 'Read current value of PSG register (0-15)' },
   { label: 'msx_wait_vblank', detail: '()', info: 'Wait for next vertical blank interrupt (HALT)' },
+  { label: 'msx_vblank_set', detail: '(MsxVblankFn fn)', info: 'Call a C or Z80 assembly routine on every VBLANK via H.TIMI (NULL clears)' },
+  { label: 'msx_vblank_clear', detail: '()', info: 'Uninstall the VBLANK hook and restore the original BIOS H.TIMI' },
   { label: 'msx_gtstck', detail: '(uint8_t id)', info: 'Read joystick/cursors (0=keys, 1=port1, 2=port2)' },
   { label: 'msx_gttrig', detail: '(uint8_t id)', info: 'Read trigger button (0=Space, 1-4=joystick buttons)' },
   { label: 'msx_chget', detail: '()', info: 'Wait for a key press and return its ASCII code' },

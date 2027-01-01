@@ -1021,6 +1021,170 @@ void main(void) {
     }
 }`,
   },
+  {
+    id: 'c-vblank-hook',
+    title: 'H.TIMI VBLANK Hook (C & Z80 ASM)',
+    mode: 'c',
+    category: 'C (SDCC)',
+    screenMode: 'SCREEN 1',
+    description: 'Hooks the MSX BIOS H.TIMI (0xFD9F) VBLANK interrupt using msx_vblank_set() to run either a C callback (background counter + PSG arpeggio) or a raw Z80 assembly callback (counter + border cycling).',
+    controls: '1: C callback · 2: Z80 ASM callback · 0 or Space: disable hook',
+    code: `#include <stdint.h>
+#include "msx.h"
+
+/* Shared counters updated inside H.TIMI (volatile so main() re-reads RAM) */
+volatile uint16_t c_frames   = 0;
+volatile uint16_t asm_frames = 0;
+volatile uint8_t  note_idx   = 0;
+volatile uint8_t  border_col = MSX_DARK_BLUE;
+
+/* Arpeggio tone periods for AY-3-8910 channel A (C-E-G-C) */
+static const uint16_t arp_notes[4] = { 428, 340, 286, 214 };
+
+/* Helper to restore VDP R#7 border/backdrop color directly */
+static void set_border(uint8_t color) {
+    msx_wrtvdp(7, (uint8_t)(((uint8_t)MSX_WHITE << 4) | (color & 0x0F)));
+}
+
+/*
+ * 1) C VBLANK callback:
+ *    Runs every VBLANK inside H.TIMI. Keep interrupt handlers fast and avoid
+ *    slow VRAM BIOS printing inside them so main() never loses its VRAM ptr.
+ */
+static void vblank_c_handler(void) {
+    uint16_t f = ++c_frames;
+    if ((f & 0x0F) == 0) {
+        uint16_t p = arp_notes[note_idx & 0x03];
+        note_idx++;
+        msx_wrtpsg(0, (uint8_t)(p & 0xFF));
+        msx_wrtpsg(1, (uint8_t)(p >> 8));
+        msx_wrtpsg(7, 0x3E);    /* Enable tone A only */
+        msx_wrtpsg(8, 10);      /* Volume 10 */
+    }
+}
+
+/*
+ * 2) Raw Z80 assembly VBLANK callback:
+ *    crt0.s saves/restores AF, BC, DE, HL, IX, and IY around the call, so an
+ *    assembly handler can use any main register freely and just end with RET.
+ */
+static void vblank_asm_handler(void) __naked {
+__asm
+    ld   hl, (_asm_frames)
+    inc  hl
+    ld   (_asm_frames), hl
+
+    ; Every 16 frames, cycle border color in VDP R#7 (colors 2..15)
+    ld   a, l
+    and  #0x0F
+    ret  nz
+
+    ld   a, (_border_col)
+    inc  a
+    cp   #16
+    jr   c, 90101$
+    ld   a, #2
+90101$:
+    ld   (_border_col), a
+    or   #0xF0              ; White text (fg=15), new border color in low nibble
+    ld   b, a
+    ld   a, (0x0007)        ; BIOS VDP_DW -> control/write port (0x99)
+    inc  a
+    ld   c, a
+    out  (c), b
+    ld   a, #0x87           ; Select VDP R#7
+    nop
+    out  (c), a
+    ret
+__endasm;
+}
+
+static void show_mode(uint8_t mode) {
+    msx_posit(8, 7);
+    if (mode == 1) {
+        msx_print("C CALLBACK   ");
+    } else if (mode == 2) {
+        msx_print("Z80 ASM      ");
+    } else {
+        msx_print("OFF (BIOS)   ");
+    }
+}
+
+void main(void) {
+    uint8_t active_mode = 1;
+    uint16_t main_loops = 0;
+
+    msx_chgmod(1);
+    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    msx_cls();
+    msx_gicini();
+
+    msx_posit(4, 2);
+    msx_print("H.TIMI VBLANK HOOK DEMO");
+    msx_posit(2, 4);
+    msx_print("1:C  2:ASM  0/SPACE:OFF");
+
+    msx_posit(2, 7);
+    msx_print("MODE: ");
+    msx_posit(2, 10);
+    msx_print("MAIN LOOPS: ");
+    msx_posit(2, 12);
+    msx_print("C FRAMES  : ");
+    msx_posit(2, 14);
+    msx_print("ASM FRAMES: ");
+    msx_posit(2, 16);
+    msx_print("BORDER COL: ");
+
+    show_mode(active_mode);
+    msx_vblank_set(vblank_c_handler);
+
+    while (1) {
+        /* Switch or disable H.TIMI handler on key press */
+        if (msx_chsns()) {
+            char ch = msx_chget();
+            if (ch == '1') {
+                active_mode = 1;
+                border_col = MSX_DARK_BLUE;
+                set_border(border_col);
+                msx_vblank_set(vblank_c_handler);
+                show_mode(active_mode);
+            } else if (ch == '2') {
+                active_mode = 2;
+                msx_wrtpsg(8, 0);   /* Mute tone from C handler */
+                msx_vblank_set(vblank_asm_handler);
+                show_mode(active_mode);
+            } else if (ch == '0' || ch == ' ') {
+                active_mode = 0;
+                msx_vblank_clear(); /* Restores original 5-byte H.TIMI */
+                msx_wrtpsg(8, 0);
+                border_col = MSX_DARK_BLUE;
+                set_border(border_col);
+                show_mode(active_mode);
+            }
+        }
+
+        msx_wait_vblank();
+        main_loops++;
+
+        /* Safe to print to VRAM from main() outside the interrupt handler */
+        msx_posit(14, 10);
+        msx_print_u16(main_loops);
+        msx_print("   ");
+
+        msx_posit(14, 12);
+        msx_print_u16(c_frames);
+        msx_print("   ");
+
+        msx_posit(14, 14);
+        msx_print_u16(asm_frames);
+        msx_print("   ");
+
+        msx_posit(14, 16);
+        msx_print_u16(border_col);
+        msx_print("   ");
+    }
+}`,
+  },
 ];
 
 export const REFERENCE_ITEMS: ReferenceItem[] = [

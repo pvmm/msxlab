@@ -495,7 +495,7 @@ const C_TYPES = new Set([
   'int8_t', 'int16_t', 'int32_t', 'int64_t',
   'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t',
   'int_fast8_t', 'int_fast16_t', 'uint_fast8_t', 'uint_fast16_t',
-  'MsxRect',
+  'MsxRect', 'MsxVblankFn',
 ]);
 
 const C_MSX_CONSTANTS = new Set([

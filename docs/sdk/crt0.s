@@ -553,3 +553,83 @@ _msx_tile_color_group::
     pop hl              ; return address
     inc sp              ; callee cleanup: bg (1 byte)
     jp (hl)
+
+; --- VBLANK Interrupt Hook (chains MSX BIOS H.TIMI at 0xFD9F) ---
+
+_msx_vblank_set::
+    ; HL = callback pointer (C function or Z80 asm routine, NULL clears hook)
+    ld a, h
+    or l
+    jr z, _msx_vblank_clear
+    di
+    ld (msx_vblank_cb), hl
+    ld a, (msx_vblank_installed)
+    or a
+    jr nz, msx_vb_done
+    ; Save original 5-byte H.TIMI hook so we can chain and restore it cleanly
+    ld hl, #0xFD9F
+    ld de, #msx_vblank_old
+    ld bc, #5
+    ldir
+    ; Patch H.TIMI (0xFD9F) with JP msx_vblank_isr
+    ld hl, #msx_vblank_isr
+    ld (0xFDA0), hl
+    ld a, #0xC3         ; JP opcode
+    ld (0xFD9F), a
+    ld a, #1
+    ld (msx_vblank_installed), a
+msx_vb_done:
+    ei
+    ret
+
+_msx_vblank_clear::
+    di
+    ld a, (msx_vblank_installed)
+    or a
+    jr z, msx_vb_clr_done
+    ; Restore original 5-byte H.TIMI hook
+    ld hl, #msx_vblank_old
+    ld de, #0xFD9F
+    ld bc, #5
+    ldir
+    xor a
+    ld (msx_vblank_installed), a
+    ld hl, #0
+    ld (msx_vblank_cb), hl
+msx_vb_clr_done:
+    ei
+    ret
+
+msx_vblank_isr:
+    ld hl, (msx_vblank_cb)
+    ld a, h
+    or l
+    jr z, msx_vb_chain
+    ; Preserve all main registers so both C and raw Z80 asm callbacks are safe
+    push af
+    push bc
+    push de
+    push hl
+    push ix
+    push iy
+    ld de, #msx_vb_ret
+    push de             ; Return address for indirect CALL (HL)
+    jp (hl)
+msx_vb_ret:
+    pop iy
+    pop ix
+    pop hl
+    pop de
+    pop bc
+    pop af
+msx_vb_chain:
+    jp msx_vblank_old   ; Execute original 5-byte H.TIMI hook in RAM
+
+    .area _DATA
+msx_vblank_cb:
+    .ds 2
+msx_vblank_old:
+    .ds 5
+msx_vblank_installed:
+    .ds 1
+
