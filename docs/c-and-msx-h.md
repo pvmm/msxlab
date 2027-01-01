@@ -69,7 +69,17 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 - `void msx_sprite_pattern(uint8_t id, const uint8_t *data)` — Upload an 8-byte (8×8) or 32-byte (16×16) sprite bitmap via BIOS `CALPAT`.
 - `void msx_sprite_put(uint8_t plane, uint8_t x, uint8_t y, uint8_t pattern, uint8_t color)` — Position and color sprite `plane` (`0`–`31`). In 16×16 mode, `pattern` is automatically multiplied by 4 to match `msx_sprite_pattern()` and MSX BASIC `PUT SPRITE`. OR `SPRITE_EC` into `color` to shift left by 32 pixels; `Y = 0xD0` is nudged to `0xD1` so higher planes are never hidden accidentally.
 - `void msx_sprite_hide(uint8_t plane)` — Move a single sprite plane off-screen (`Y = 0xD1`) without hiding higher planes.
-- `uint8_t msx_sprite_collision(void)` — Return `1` if the VDP detected a hardware sprite collision (`STATFL` bit 5), `0` otherwise.
+- `uint8_t msx_sprite_collision(void)` — Return `1` if the VDP detected a hardware sprite collision (`STATFL` bit 5), `0` otherwise. Note: TMS9918A hardware only exposes this single boolean flag—it does **not** report which sprites collided or their `(x, y)` coordinates, and triggers false positives on layered multi-color sprites.
+- `uint8_t msx_sprite_fifth(void)` — **MSX1 (TMS9918A) only:** check `STATFL` bit 6 (`5S`). Returns the plane number (`0`–`31`) of the 5th sprite dropped on a scanline, or `SPRITE_NONE` (`0xFF`) when clear. *(On MSX2 V9938, `S#0` bit 6 is vertical retrace rather than the 5th-sprite flag.)*
+
+### Software Bounding-Box (AABB) Collision Helpers
+
+Implemented as overflow-safe `static inline` C11 helpers in `msx.h` (zero call overhead when unused and no `crt0.s` dependency):
+
+- `MsxRect` — Struct `{ uint8_t x, y, w, h; }` for entity or inset hitboxes.
+- `uint8_t msx_box_overlap(uint8_t x1, uint8_t y1, uint8_t w1, uint8_t h1, uint8_t x2, uint8_t y2, uint8_t w2, uint8_t h2)` — Return `1` when two arbitrary boxes overlap, `0` otherwise. Uses unsigned difference math so coordinates near `255` never wrap around.
+- `uint8_t msx_rect_overlap(const MsxRect *a, const MsxRect *b)` — Return `1` when two `MsxRect` hitboxes overlap.
+- `uint8_t msx_sprite_overlap(uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2, uint8_t size)` — Convenience wrapper for two square sprites (`8` or `16`).
 
 ### Tile / Character Pattern Redefinition
 
@@ -84,7 +94,7 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 
 - **Palette colors**: `MSX_TRANSPARENT`, `MSX_BLACK`, `MSX_MED_GREEN`, `MSX_LIGHT_GREEN`, `MSX_DARK_BLUE`, `MSX_LIGHT_BLUE`, `MSX_DARK_RED`, `MSX_CYAN`, `MSX_MED_RED`, `MSX_LIGHT_RED`, `MSX_DARK_YELLOW`, `MSX_LIGHT_YELLOW`, `MSX_DARK_GREEN`, `MSX_MAGENTA`, `MSX_GRAY`, `MSX_WHITE`.
 - **Stick directions**: `STICK_CENTER`, `STICK_UP`, `STICK_UP_RIGHT`, `STICK_RIGHT`, `STICK_DN_RIGHT`, `STICK_DOWN`, `STICK_DN_LEFT`, `STICK_LEFT`, `STICK_UP_LEFT`.
-- **Sprites**: `SPRITE_8X8`, `SPRITE_8X8_MAG`, `SPRITE_16X16`, `SPRITE_16X16_MAG`, `SPRITE_END_Y` (`0xD0`), `SPRITE_HIDE_Y` (`0xD1`), `SPRITE_EC` (`0x80`).
+- **Sprites**: `SPRITE_8X8`, `SPRITE_8X8_MAG`, `SPRITE_16X16`, `SPRITE_16X16_MAG`, `SPRITE_END_Y` (`0xD0`), `SPRITE_HIDE_Y` (`0xD1`), `SPRITE_EC` (`0x80`), `SPRITE_NONE` (`0xFF`).
 - **Default MSX1 VRAM tables**: `VRAM_T32_*` / `VRAM_GRP_*` (`PATTERN`, `NAMETABLE`, `SPR_ATTR`, `COLOR`, `SPR_PAT`).
 
 ---

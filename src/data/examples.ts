@@ -622,6 +622,215 @@ void play_tick(uint8_t period, uint8_t vol) {
       },
     ],
   },
+  {
+    id: 'c-sprite-collision',
+    title: 'MSX C Sprite Collision Demo',
+    mode: 'c',
+    category: 'C (SDCC)',
+    screenMode: 'SCREEN 1',
+    description: 'Hardware 16×16 sprites with redefined border tiles, software AABB hit detection (exact colliding sprite & X/Y), and MSX1 5th-sprite scanline monitor.',
+    controls: 'Arrow keys to move ship · Line up 5 sprites horizontally to trigger 5S',
+    code: `#include <stdint.h>
+#include "msx.h"
+
+#define NAMETABLE   0x1800
+#define TILE_BORDER 128
+
+#define KIND_GEM    0
+#define KIND_HAZARD 1
+
+typedef struct {
+    uint8_t x;
+    uint8_t y;
+    int8_t vx;
+    int8_t vy;
+    uint8_t kind;
+    uint8_t plane;
+} Entity;
+
+static const uint8_t border_tile[8] = {
+    0xFF, 0x81, 0xBD, 0xA5, 0xA5, 0xBD, 0x81, 0xFF
+};
+
+static const uint8_t pat_ship[32] = {
+    0x00, 0x01, 0x03, 0x03, 0x07, 0x0F, 0x1F, 0x3E,
+    0x3C, 0x38, 0x70, 0x7F, 0x3F, 0x0C, 0x0C, 0x00,
+    0x00, 0x80, 0xC0, 0xC0, 0xE0, 0xF0, 0xF8, 0x7C,
+    0x3C, 0x1C, 0x0E, 0xFE, 0xFC, 0x30, 0x30, 0x00
+};
+
+static const uint8_t pat_gem[32] = {
+    0x00, 0x00, 0x01, 0x03, 0x07, 0x0F, 0x1F, 0x3F,
+    0x1F, 0x0F, 0x07, 0x03, 0x01, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x80, 0xC0, 0xE0, 0xF0, 0xF8, 0xFC,
+    0xF8, 0xF0, 0xE0, 0xC0, 0x80, 0x00, 0x00, 0x00
+};
+
+static const uint8_t pat_hazard[32] = {
+    0x00, 0x02, 0x07, 0x1F, 0x3B, 0x33, 0x7F, 0xFF,
+    0x7F, 0x33, 0x3B, 0x1F, 0x07, 0x02, 0x00, 0x00,
+    0x00, 0x40, 0xE0, 0xF8, 0xDC, 0xCC, 0xFE, 0xFF,
+    0xFE, 0xCC, 0xDC, 0xF8, 0xE0, 0x40, 0x00, 0x00
+};
+
+static void beep_tone(uint8_t period, uint8_t vol) {
+    msx_wrtpsg(0, period);
+    msx_wrtpsg(1, 0);
+    msx_wrtpsg(7, 0x3E);
+    msx_wrtpsg(8, vol);
+}
+
+static void draw_arena(void) {
+    uint8_t x, y;
+    msx_tile_pattern(TILE_BORDER, border_tile);
+    msx_tile_color_group(TILE_BORDER >> 3, MSX_CYAN, MSX_DARK_BLUE);
+
+    for (x = 0; x < 32; x++) {
+        msx_wrtvrm(NAMETABLE + 2 * 32 + x, TILE_BORDER);
+        msx_wrtvrm(NAMETABLE + 23 * 32 + x, TILE_BORDER);
+    }
+    for (y = 2; y < 24; y++) {
+        msx_wrtvrm(NAMETABLE + (uint16_t)y * 32, TILE_BORDER);
+        msx_wrtvrm(NAMETABLE + (uint16_t)y * 32 + 31, TILE_BORDER);
+    }
+}
+
+static void show_hit(const Entity *e) {
+    msx_posit(1, 2);
+    if (e->kind == KIND_GEM) {
+        msx_print("HIT:GEM  P");
+    } else {
+        msx_print("HIT:MINE P");
+    }
+    msx_print_u16(e->plane);
+    msx_print(" (");
+    msx_print_u16(e->x);
+    msx_chput(',');
+    msx_print_u16(e->y);
+    msx_print(")   ");
+}
+
+void main(void) {
+    uint8_t px = 120, py = 104, flash = 0;
+    uint16_t score = 0;
+    uint8_t i, dir, fifth, last_fifth = SPRITE_NONE;
+    uint8_t sfx_timer = 0;
+    MsxRect pbox, ebox;
+
+    /* 4 targets + 1 player = 5 sprites (align horizontally to trigger 5S) */
+    Entity targets[4] = {
+        { 40,  76,  1,  0, KIND_GEM,    1 },
+        { 184, 76, -1,  0, KIND_GEM,    2 },
+        { 88,  76,  1,  1, KIND_HAZARD, 3 },
+        { 152, 76, -1, -1, KIND_HAZARD, 4 }
+    };
+
+    msx_chgmod(1);
+    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    msx_cls();
+    msx_gicini();
+    draw_arena();
+
+    msx_sprite_clear();
+    msx_sprite_mode(SPRITE_16X16);
+    msx_sprite_pattern(0, pat_ship);
+    msx_sprite_pattern(1, pat_gem);
+    msx_sprite_pattern(2, pat_hazard);
+
+    msx_posit(1, 1);
+    msx_print("SCORE 0      5S:-  ");
+    msx_posit(1, 2);
+    msx_print("HIT:NONE           ");
+
+    while (1) {
+        msx_wait_vblank();
+
+        if (sfx_timer > 0) {
+            sfx_timer--;
+            if (sfx_timer == 0) beep_tone(0, 0);
+        }
+
+        dir = msx_gtstck(0);
+        if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
+            if (px > 10) px -= 2;
+        } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
+            if (px < 230) px += 2;
+        }
+        if (dir == STICK_UP || dir == STICK_UP_LEFT || dir == STICK_UP_RIGHT) {
+            if (py > 26) py -= 2;
+        } else if (dir == STICK_DOWN || dir == STICK_DN_LEFT || dir == STICK_DN_RIGHT) {
+            if (py < 166) py += 2;
+        }
+
+        /* Inset 12x12 hitbox inside the 16x16 player sprite */
+        pbox.x = px + 2;
+        pbox.y = py + 2;
+        pbox.w = 12;
+        pbox.h = 12;
+
+        for (i = 0; i < 4; i++) {
+            Entity *e = &targets[i];
+            e->x = (uint8_t)(e->x + e->vx);
+            e->y = (uint8_t)(e->y + e->vy);
+            if (e->x <= 12 || e->x >= 228) e->vx = -e->vx;
+            if (e->y <= 28 || e->y >= 164) e->vy = -e->vy;
+
+            if (e->kind == KIND_GEM) {
+                if (msx_sprite_overlap(px, py, e->x, e->y, 16)) {
+                    score++;
+                    show_hit(e);
+                    beep_tone(75, 10);
+                    sfx_timer = 8;
+                    e->x = (uint8_t)(24 + ((e->x + 97) % 192));
+                    e->y = (uint8_t)(36 + ((e->y + 53) % 120));
+                    msx_posit(7, 1);
+                    msx_print_u16(score);
+                    msx_print("   ");
+                }
+                msx_sprite_put(e->plane, e->x, e->y, 1, MSX_LIGHT_YELLOW);
+            } else {
+                ebox.x = e->x + 2;
+                ebox.y = e->y + 2;
+                ebox.w = 12;
+                ebox.h = 12;
+                if (msx_rect_overlap(&pbox, &ebox)) {
+                    flash = 10;
+                    show_hit(e);
+                    beep_tone(210, 12);
+                    sfx_timer = 10;
+                    e->vx = -e->vx;
+                    e->vy = -e->vy;
+                    e->x = (uint8_t)(e->x + e->vx * 6);
+                    if (e->x < 12) e->x = 12;
+                    if (e->x > 228) e->x = 228;
+                }
+                msx_sprite_put(e->plane, e->x, e->y, 2, MSX_LIGHT_RED);
+            }
+        }
+
+        if (flash > 0) {
+            flash--;
+            msx_sprite_put(0, px, py, 0, MSX_LIGHT_RED);
+        } else {
+            msx_sprite_put(0, px, py, 0, MSX_WHITE);
+        }
+
+        /* MSX1 TMS9918A 5th-sprite scanline monitor */
+        fifth = msx_sprite_fifth();
+        if (fifth != last_fifth) {
+            last_fifth = fifth;
+            msx_posit(17, 1);
+            if (fifth == SPRITE_NONE) {
+                msx_print("-  ");
+            } else {
+                msx_print("P");
+                msx_print_u16(fifth);
+                msx_print(" ");
+            }
+        }
+    }
+}`,
+  },
 ];
 
 export const REFERENCE_ITEMS: ReferenceItem[] = [
@@ -847,6 +1056,22 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     category: 'C (msx.h)',
     description: 'Redefines an 8×8 character/tile bitmap (8 bytes) in active VRAM and sets its SCREEN 1 color group (group = ch >> 3). Use *_bank() for SCREEN 2 thirds.',
     snippet: 'msx_tile_pattern(128, tile_gfx);\nmsx_tile_color_group(128 >> 3, MSX_LIGHT_YELLOW, MSX_DARK_BLUE);',
+    mode: 'c',
+  },
+  {
+    name: 'msx_box_overlap / msx_rect_overlap',
+    syntax: 'msx_box_overlap(x1, y1, w1, h1, x2, y2, w2, h2);',
+    category: 'C (msx.h)',
+    description: 'Overflow-safe software AABB collision helpers (plus msx_sprite_overlap for square sprites) to identify exact colliding pairs and positions.',
+    snippet: 'if (msx_sprite_overlap(px, py, ex, ey, 16)) {\n    msx_beep();\n}',
+    mode: 'c',
+  },
+  {
+    name: 'msx_sprite_fifth',
+    syntax: 'uint8_t p = msx_sprite_fifth();',
+    category: 'C (msx.h)',
+    description: 'MSX1 (TMS9918A): returns plane 0–31 of the 5th sprite dropped on a scanline, or SPRITE_NONE (0xFF) if clear.',
+    snippet: 'uint8_t fifth = msx_sprite_fifth();\nif (fifth != SPRITE_NONE) {\n    msx_print_u16(fifth);\n}',
     mode: 'c',
   },
 ];

@@ -40,6 +40,7 @@
 #define SPRITE_END_Y        0xD0
 #define SPRITE_HIDE_Y       0xD1
 #define SPRITE_EC           0x80  /* Early clock: shift sprite left 32 px */
+#define SPRITE_NONE         0xFF  /* Returned by msx_sprite_fifth() when clear */
 
 /* Default MSX1 VRAM table addresses (SCREEN 1 & SCREEN 2) */
 #define VRAM_T32_PATTERN    0x0000
@@ -93,6 +94,34 @@ void msx_sprite_pattern(uint8_t id, const uint8_t *data);
 void msx_sprite_put(uint8_t plane, uint8_t x, uint8_t y, uint8_t pattern, uint8_t color);
 void msx_sprite_hide(uint8_t plane);
 uint8_t msx_sprite_collision(void);
+uint8_t msx_sprite_fifth(void);
+
+/* Software bounding-box (AABB) collision helpers */
+typedef struct {
+    uint8_t x;
+    uint8_t y;
+    uint8_t w;
+    uint8_t h;
+} MsxRect;
+
+static inline uint8_t msx_box_overlap(
+    uint8_t x1, uint8_t y1, uint8_t w1, uint8_t h1,
+    uint8_t x2, uint8_t y2, uint8_t w2, uint8_t h2
+) {
+    uint8_t ox = (x1 < x2) ? ((uint8_t)(x2 - x1) < w1) : ((uint8_t)(x1 - x2) < w2);
+    uint8_t oy = (y1 < y2) ? ((uint8_t)(y2 - y1) < h1) : ((uint8_t)(y1 - y2) < h2);
+    return ox && oy && w1 && h1 && w2 && h2;
+}
+
+static inline uint8_t msx_rect_overlap(const MsxRect *a, const MsxRect *b) {
+    return msx_box_overlap(a->x, a->y, a->w, a->h, b->x, b->y, b->w, b->h);
+}
+
+static inline uint8_t msx_sprite_overlap(
+    uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2, uint8_t size
+) {
+    return msx_box_overlap(x1, y1, size, size, x2, y2, size, size);
+}
 
 /* Tile / character pattern redefinition */
 uint16_t msx_pattern_base(void);

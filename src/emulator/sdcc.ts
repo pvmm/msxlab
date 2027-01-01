@@ -64,7 +64,11 @@ export const MSX_C_HELPERS: MsxCHelperDoc[] = [
   { label: 'msx_sprite_pattern', detail: '(uint8_t id, const uint8_t *data)', info: 'Upload 8-byte (8x8) or 32-byte (16x16) sprite pattern' },
   { label: 'msx_sprite_put', detail: '(uint8_t plane, uint8_t x, uint8_t y, uint8_t pat, uint8_t color)', info: 'Position and color a sprite plane (0-31); supports SPRITE_EC' },
   { label: 'msx_sprite_hide', detail: '(uint8_t plane)', info: 'Hide a single sprite plane off-screen without hiding higher planes' },
-  { label: 'msx_sprite_collision', detail: '()', info: 'Return 1 if VDP detected a hardware sprite collision' },
+  { label: 'msx_sprite_collision', detail: '()', info: 'Return 1 if VDP detected a hardware sprite collision (no ID or X/Y)' },
+  { label: 'msx_sprite_fifth', detail: '()', info: 'MSX1 (TMS9918A): return 5th-sprite plane (0-31) dropped on a scanline, or SPRITE_NONE (0xFF)' },
+  { label: 'msx_box_overlap', detail: '(x1, y1, w1, h1, x2, y2, w2, h2)', info: 'Overflow-safe 8-bit AABB collision check (returns 1 if overlapping)' },
+  { label: 'msx_rect_overlap', detail: '(const MsxRect *a, const MsxRect *b)', info: 'Check overlap between two MsxRect hitboxes (returns 1 if overlapping)' },
+  { label: 'msx_sprite_overlap', detail: '(x1, y1, x2, y2, size)', info: 'Check overlap between two square sprites of size 8 or 16' },
   { label: 'msx_pattern_base', detail: '()', info: 'Return active VRAM Pattern Generator Table base address (CGPBAS)' },
   { label: 'msx_tile_pattern', detail: '(uint8_t ch, const uint8_t *data)', info: 'Redefine one 8x8 tile/character pattern (8 bytes)' },
   { label: 'msx_tile_patterns', detail: '(uint8_t first_ch, uint16_t count, const uint8_t *data)', info: 'Redefine multiple consecutive 8x8 tile patterns' },
@@ -115,6 +119,7 @@ export const MSX_H_SOURCE = `#ifndef MSX_H
 #define SPRITE_END_Y        0xD0
 #define SPRITE_HIDE_Y       0xD1
 #define SPRITE_EC           0x80  /* Early clock: shift sprite left 32 px */
+#define SPRITE_NONE         0xFF  /* Returned by msx_sprite_fifth() when clear */
 
 /* Default MSX1 VRAM table addresses (SCREEN 1 & SCREEN 2) */
 #define VRAM_T32_PATTERN    0x0000
@@ -168,6 +173,34 @@ void msx_sprite_pattern(uint8_t id, const uint8_t *data);
 void msx_sprite_put(uint8_t plane, uint8_t x, uint8_t y, uint8_t pattern, uint8_t color);
 void msx_sprite_hide(uint8_t plane);
 uint8_t msx_sprite_collision(void);
+uint8_t msx_sprite_fifth(void);
+
+/* Software bounding-box (AABB) collision helpers */
+typedef struct {
+    uint8_t x;
+    uint8_t y;
+    uint8_t w;
+    uint8_t h;
+} MsxRect;
+
+static inline uint8_t msx_box_overlap(
+    uint8_t x1, uint8_t y1, uint8_t w1, uint8_t h1,
+    uint8_t x2, uint8_t y2, uint8_t w2, uint8_t h2
+) {
+    uint8_t ox = (x1 < x2) ? ((uint8_t)(x2 - x1) < w1) : ((uint8_t)(x1 - x2) < w2);
+    uint8_t oy = (y1 < y2) ? ((uint8_t)(y2 - y1) < h1) : ((uint8_t)(y1 - y2) < h2);
+    return ox && oy && w1 && h1 && w2 && h2;
+}
+
+static inline uint8_t msx_rect_overlap(const MsxRect *a, const MsxRect *b) {
+    return msx_box_overlap(a->x, a->y, a->w, a->h, b->x, b->y, b->w, b->h);
+}
+
+static inline uint8_t msx_sprite_overlap(
+    uint8_t x1, uint8_t y1, uint8_t x2, uint8_t y2, uint8_t size
+) {
+    return msx_box_overlap(x1, y1, size, size, x2, y2, size, size);
+}
 
 /* Tile / character pattern redefinition */
 uint16_t msx_pattern_base(void);
@@ -589,6 +622,17 @@ _msx_sprite_collision::
     and #0x20           ; bit 5 = sprite coincidence
     ret z
     ld a, #1
+    ret
+
+_msx_sprite_fifth::
+    ; MSX1 (TMS9918A) only: returns 5th-sprite plane (0-31) or SPRITE_NONE (0xFF)
+    ld a, (0xF3E7)      ; STATFL (VDP S#0 mirror)
+    bit 6, a            ; bit 6 = 5S (>4 sprites on a scanline)
+    jr z, msx_sf_none
+    and #0x1F           ; FS4..FS0 = offending sprite plane
+    ret
+msx_sf_none:
+    ld a, #0xFF
     ret
 
 ; --- Tile / Character Pattern Redefinition ---

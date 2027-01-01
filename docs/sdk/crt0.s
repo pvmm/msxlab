@@ -408,6 +408,17 @@ _msx_sprite_collision::
     ld a, #1
     ret
 
+_msx_sprite_fifth::
+    ; MSX1 (TMS9918A) only: returns 5th-sprite plane (0-31) or SPRITE_NONE (0xFF)
+    ld a, (0xF3E7)      ; STATFL (VDP S#0 mirror)
+    bit 6, a            ; bit 6 = 5S (>4 sprites on a scanline)
+    jr z, msx_sf_none
+    and #0x1F           ; FS4..FS0 = offending sprite plane
+    ret
+msx_sf_none:
+    ld a, #0xFF
+    ret
+
 ; --- Tile / Character Pattern Redefinition ---
 
 _msx_pattern_base::

@@ -495,6 +495,7 @@ const C_TYPES = new Set([
   'int8_t', 'int16_t', 'int32_t', 'int64_t',
   'uint8_t', 'uint16_t', 'uint32_t', 'uint64_t',
   'int_fast8_t', 'int_fast16_t', 'uint_fast8_t', 'uint_fast16_t',
+  'MsxRect',
 ]);
 
 const C_MSX_CONSTANTS = new Set([
@@ -506,7 +507,7 @@ const C_MSX_CONSTANTS = new Set([
   'STICK_CENTER', 'STICK_UP', 'STICK_UP_RIGHT', 'STICK_RIGHT',
   'STICK_DN_RIGHT', 'STICK_DOWN', 'STICK_DN_LEFT', 'STICK_LEFT', 'STICK_UP_LEFT',
   'SPRITE_8X8', 'SPRITE_8X8_MAG', 'SPRITE_16X16', 'SPRITE_16X16_MAG',
-  'SPRITE_END_Y', 'SPRITE_HIDE_Y', 'SPRITE_EC',
+  'SPRITE_END_Y', 'SPRITE_HIDE_Y', 'SPRITE_EC', 'SPRITE_NONE',
   'VRAM_T32_PATTERN', 'VRAM_T32_NAMETABLE', 'VRAM_T32_SPR_ATTR', 'VRAM_T32_COLOR', 'VRAM_T32_SPR_PAT',
   'VRAM_GRP_PATTERN', 'VRAM_GRP_NAMETABLE', 'VRAM_GRP_SPR_ATTR', 'VRAM_GRP_COLOR', 'VRAM_GRP_SPR_PAT',
 ]);
