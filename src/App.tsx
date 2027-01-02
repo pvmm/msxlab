@@ -1712,7 +1712,7 @@ export default function App() {
           >
             <option value="dark">Dark</option>
             <option value="bright">Bright</option>
-            <option value="solarized">Solarized</option>
+            <option value="solarized">Solarized Light</option>
             <option value="solarized-dark">Solarized Dark</option>
             <option value="gnome">GNOME colors</option>
           </select>
