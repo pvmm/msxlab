@@ -30,11 +30,13 @@ import {
   msxBasicCompletionSource,
   msxBasicLanguage,
   msxLabHighlightStyle,
+  msxLabSolarizedLightHighlightStyle,
+  msxLabSolarizedLightTheme,
   msxLabTheme,
   z80AsmCompletionSource,
   z80AsmLanguage,
 } from '../editor/msxLanguages';
-import { PenMode } from '../types/msx';
+import { PenMode, ThemeMode } from '../types/msx';
 
 export interface CodeEditorHandle {
   jumpToLine: (lineNumber: number) => void;
@@ -45,6 +47,7 @@ export interface CodeEditorHandle {
 interface CodeEditorProps {
   code: string;
   mode: PenMode;
+  theme?: ThemeMode;
   errorLine: number | null;
   onChange: (next: string) => void;
   onRunShortcut: () => void;
@@ -90,11 +93,14 @@ function resolveEditorRow(code: string, mode: PenMode, errorLine: number | null)
 }
 
 export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
-  ({ code, mode, errorLine, onChange, onRunShortcut, onSaveShortcut, onCursorChange }, ref) => {
+  ({ code, mode, theme = 'dark', errorLine, onChange, onRunShortcut, onSaveShortcut, onCursorChange }, ref) => {
     const containerRef = useRef<HTMLDivElement | null>(null);
     const viewRef = useRef<EditorView | null>(null);
     const languageCompartment = useRef(new Compartment());
     const completionCompartment = useRef(new Compartment());
+    const themeCompartment = useRef(new Compartment());
+    const highlightCompartment = useRef(new Compartment());
+    const isSolarizedLight = theme === 'solarized';
 
     // Keep latest callbacks without recreating the CodeMirror EditorView
     const callbacksRef = useRef({ onChange, onRunShortcut, onSaveShortcut, onCursorChange });
@@ -105,6 +111,9 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
 
     const modeRef = useRef(mode);
     modeRef.current = mode;
+
+    const isSolarizedLightRef = useRef(isSolarizedLight);
+    isSolarizedLightRef.current = isSolarizedLight;
 
     const syncingExternalRef = useRef(false);
 
@@ -177,8 +186,16 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
           closeBrackets(),
           highlightSelectionMatches(),
           errorRowField,
-          syntaxHighlighting(msxLabHighlightStyle),
-          msxLabTheme,
+          highlightCompartment.current.of(
+            syntaxHighlighting(
+              isSolarizedLightRef.current
+                ? msxLabSolarizedLightHighlightStyle
+                : msxLabHighlightStyle
+            )
+          ),
+          themeCompartment.current.of(
+            isSolarizedLightRef.current ? msxLabSolarizedLightTheme : msxLabTheme
+          ),
           languageCompartment.current.of(
             modeRef.current === 'asm'
               ? z80AsmLanguage
@@ -283,6 +300,24 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
       }
     }, [code]);
 
+    // Dynamically switch between native Solarized Light and default Obsidian CodeMirror themes
+    useEffect(() => {
+      const view = viewRef.current;
+      if (!view) return;
+      view.dispatch({
+        effects: [
+          highlightCompartment.current.reconfigure(
+            syntaxHighlighting(
+              isSolarizedLight ? msxLabSolarizedLightHighlightStyle : msxLabHighlightStyle
+            )
+          ),
+          themeCompartment.current.reconfigure(
+            isSolarizedLight ? msxLabSolarizedLightTheme : msxLabTheme
+          ),
+        ],
+      });
+    }, [isSolarizedLight]);
+
     // Sync error line highlight
     useEffect(() => {
       const view = viewRef.current;
@@ -293,7 +328,12 @@ export const CodeEditor = React.forwardRef<CodeEditorHandle, CodeEditorProps>(
       });
     }, [errorLine, mode, code]);
 
-    return <div ref={containerRef} className="h-full w-full overflow-hidden bg-[#0E1117]" />;
+    return (
+      <div
+        ref={containerRef}
+        className={`h-full w-full overflow-hidden ${isSolarizedLight ? 'bg-[#FDF6E3]' : 'bg-[#0E1117]'}`}
+      />
+    );
   }
 );
 

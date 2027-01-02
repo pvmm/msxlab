@@ -73,6 +73,14 @@ import {
 
 const SDK_CACHE_SIG = hashBuildInput(`${CRT0_SOURCE}\0${MSX_H_SOURCE}`);
 
+const THEME_OPTIONS: Array<{ value: EmulatorSettings['theme']; label: string }> = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'bright', label: 'Bright' },
+  { value: 'solarized', label: 'Solarized Light' },
+  { value: 'solarized-dark', label: 'Solarized Dark' },
+  { value: 'gnome', label: 'GNOME colors' },
+];
+
 const PROJECT_MAKEFILE = `SHELL := /bin/sh
 
 SDCC ?= sdcc
@@ -327,6 +335,8 @@ export default function App() {
   const [directCmd, setDirectCmd] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const [exportMenuPosition, setExportMenuPosition] = useState({ top: 0, right: 0 });
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false);
+  const [themeMenuPosition, setThemeMenuPosition] = useState({ top: 0, right: 0 });
   const [profileOpen, setProfileOpen] = useState(false);
   const [sdccToolchains, setSdccToolchains] = useState<SdccToolchainManifest[]>([
     FALLBACK_TOOLCHAIN_MANIFEST,
@@ -360,6 +370,9 @@ export default function App() {
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
   const exportButtonRef = useRef<HTMLButtonElement | null>(null);
   const exportDropdownRef = useRef<HTMLDivElement | null>(null);
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
+  const themeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const themeDropdownRef = useRef<HTMLDivElement | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const logIdRef = useRef(1);
   const toastTimerRef = useRef<number | null>(null);
@@ -532,23 +545,40 @@ export default function App() {
     };
   }, [mode]);
 
-  // Close dropdown menus on outside click
+  // Close dropdown menus on outside click or Escape
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (
         exportMenuRef.current &&
         !exportMenuRef.current.contains(e.target as Node) &&
-        exportDropdownRef.current &&
-        !exportDropdownRef.current.contains(e.target as Node)
+        (!exportDropdownRef.current || !exportDropdownRef.current.contains(e.target as Node))
       ) {
         setExportOpen(false);
+      }
+      if (
+        themeMenuRef.current &&
+        !themeMenuRef.current.contains(e.target as Node) &&
+        (!themeDropdownRef.current || !themeDropdownRef.current.contains(e.target as Node))
+      ) {
+        setThemeMenuOpen(false);
       }
       if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
         setProfileOpen(false);
       }
     };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExportOpen(false);
+        setThemeMenuOpen(false);
+        setProfileOpen(false);
+      }
+    };
     document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   // Keep floating window inside viewport on window resize
@@ -1725,24 +1755,72 @@ export default function App() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <select
-            value={settings.theme}
-            onChange={(e) =>
-              setSettings((prev) => ({
-                ...prev,
-                theme: e.target.value as EmulatorSettings['theme'],
-              }))
-            }
-            aria-label="Theme"
-            title="Theme"
-            className="h-8 rounded-md border border-[#242936] bg-[#141822] px-2 text-xs font-medium text-[#CBD3E1] outline-none transition-colors hover:bg-[#1C2230]"
-          >
-            <option value="dark">Dark</option>
-            <option value="bright">Bright</option>
-            <option value="solarized">Solarized Light</option>
-            <option value="solarized-dark">Solarized Dark</option>
-            <option value="gnome">GNOME colors</option>
-          </select>
+          <div ref={themeMenuRef} className="relative">
+            <button
+              ref={themeButtonRef}
+              type="button"
+              onClick={() => {
+                const rect = themeButtonRef.current?.getBoundingClientRect();
+                if (rect) {
+                  setThemeMenuPosition({
+                    top: rect.bottom + 6,
+                    right: Math.max(8, window.innerWidth - rect.right),
+                  });
+                }
+                setThemeMenuOpen((o) => !o);
+              }}
+              aria-label="Theme"
+              aria-haspopup="listbox"
+              aria-expanded={themeMenuOpen}
+              title="Theme"
+              className="flex h-8 items-center gap-1.5 rounded-md border border-[#242936] bg-[#141822] px-2.5 text-xs font-medium text-[#CBD3E1] whitespace-nowrap outline-none transition-colors hover:bg-[#1C2230]"
+            >
+              <span>
+                {THEME_OPTIONS.find((opt) => opt.value === settings.theme)?.label ?? 'Dark'}
+              </span>
+              <ChevronDown className="h-3 w-3 text-[#6E7A91]" />
+            </button>
+            {themeMenuOpen &&
+              createPortal(
+                <div
+                  ref={themeDropdownRef}
+                  role="listbox"
+                  aria-label="Select theme"
+                  style={{
+                    top: themeMenuPosition.top,
+                    right: themeMenuPosition.right,
+                  }}
+                  className={`export-menu theme-${settings.theme} fixed z-[90] w-44 rounded-md border border-[#242936] bg-[#141822] py-1 shadow-xl`}
+                >
+                  {THEME_OPTIONS.map((opt) => {
+                    const selected = opt.value === settings.theme;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        onClick={() => {
+                          setSettings((prev) => ({ ...prev, theme: opt.value }));
+                          setThemeMenuOpen(false);
+                        }}
+                        className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
+                          selected ? 'export-menu-item-active font-medium' : ''
+                        }`}
+                      >
+                        <Check
+                          className={`h-3.5 w-3.5 shrink-0 ${
+                            selected ? 'export-menu-check' : 'text-transparent'
+                          }`}
+                        />
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>,
+                document.body
+              )}
+          </div>
           <button
             onClick={() => handleRun()}
             disabled={isCompiling}
@@ -1787,7 +1865,7 @@ export default function App() {
         }`}
       >
         {/* Workspace Toolbar */}
-        <div className="solarized-filter flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#1F2430] bg-[#10131A] px-4">
+        <div className="workspace-toolbar flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#1F2430] bg-[#10131A] px-4">
           <div className="flex min-w-0 items-center gap-3">
             <input
               type="text"
@@ -1797,29 +1875,29 @@ export default function App() {
                 setIsDirty(true);
               }}
               aria-label="Program title"
-              className="w-40 min-w-0 truncate rounded bg-transparent px-1.5 py-1 text-sm font-medium text-[#E6E9F0] outline-none transition-colors hover:bg-[#191E2A] focus:bg-[#191E2A] sm:w-52"
+              className="workspace-title-input w-40 min-w-0 truncate rounded bg-transparent px-1.5 py-1 text-sm font-medium text-[#E6E9F0] outline-none transition-colors hover:bg-[#191E2A] focus:bg-[#191E2A] sm:w-52"
             />
-            <div className="flex items-center rounded-md border border-[#242936] bg-[#0B0D11] p-0.5">
+            <div className="workspace-mode-switcher flex items-center rounded-md border border-[#242936] bg-[#0B0D11] p-0.5">
               <button
                 onClick={() => handleRequestModeChange('basic')}
-                className={`rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                  mode === 'basic' ? 'bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
+                className={`workspace-mode-btn rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  mode === 'basic' ? 'workspace-mode-btn-active bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
                 }`}
               >
                 MSX BASIC
               </button>
               <button
                 onClick={() => handleRequestModeChange('asm')}
-                className={`rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                  mode === 'asm' ? 'bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
+                className={`workspace-mode-btn rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  mode === 'asm' ? 'workspace-mode-btn-active bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
                 }`}
               >
                 Z80 ASM
               </button>
               <button
                 onClick={() => handleRequestModeChange('c')}
-                className={`rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
-                  mode === 'c' ? 'bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
+                className={`workspace-mode-btn rounded px-2.5 py-0.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                  mode === 'c' ? 'workspace-mode-btn-active bg-[#1D222E] text-[#E6E9F0]' : 'text-[#6E7A91] hover:text-[#CBD3E1]'
                 }`}
               >
                 C (SDCC)
@@ -1831,7 +1909,7 @@ export default function App() {
             {mode === 'basic' && (
               <button
                 onClick={handleRenumber}
-                className="hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0] md:flex"
+                className="workspace-action-btn hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0] md:flex"
                 title="Renumber BASIC lines (10, 20, 30...)"
               >
                 <ListOrdered className="h-3.5 w-3.5" />
@@ -1848,16 +1926,16 @@ export default function App() {
                 <div ref={profileMenuRef} className="relative">
                   <button
                     onClick={() => setProfileOpen((o) => !o)}
-                    className="flex items-center gap-1.5 rounded-md border border-[#242936] bg-[#141822] px-2.5 py-1 text-xs font-medium text-[#CBD3E1] whitespace-nowrap transition-colors hover:bg-[#1C2230]"
+                    className="workspace-pill-btn flex items-center gap-1.5 rounded-md border border-[#242936] bg-[#141822] px-2.5 py-1 text-xs font-medium text-[#CBD3E1] whitespace-nowrap transition-colors hover:bg-[#1C2230]"
                     title={`SDCC compiler profile: ${activeToolchain.label} · ${activeProfile.label}`}
                   >
-                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#E5A034]" />
+                    <SlidersHorizontal className="workspace-profile-icon h-3.5 w-3.5 text-[#E5A034]" />
                     <span className="hidden md:inline">{activeProfile.shortLabel}</span>
-                    <ChevronDown className="h-3 w-3 text-[#6E7A91]" />
+                    <ChevronDown className="workspace-chevron h-3 w-3 text-[#6E7A91]" />
                   </button>
                   {profileOpen && (
-                    <div className="absolute right-0 z-30 mt-1.5 w-72 rounded-md border border-[#242936] bg-[#141822] py-1.5 shadow-xl">
-                      <div className="px-3 pb-1 text-[10px] font-semibold tracking-wider text-[#6E7A91] uppercase">
+                    <div className="workspace-profile-menu absolute right-0 z-30 mt-1.5 w-72 rounded-md border border-[#242936] bg-[#141822] py-1.5 shadow-xl">
+                      <div className="workspace-profile-heading px-3 pb-1 text-[10px] font-semibold tracking-wider text-[#6E7A91] uppercase">
                         Build Profile
                       </div>
                       {SDCC_BUILD_PROFILES.map((profile) => {
@@ -1870,28 +1948,28 @@ export default function App() {
                               setProfileOpen(false);
                               showToast(`SDCC profile: ${profile.label}`);
                             }}
-                            className={`flex w-full items-start gap-2 px-3 py-1.5 text-left transition-colors ${
+                            className={`workspace-profile-item flex w-full items-start gap-2 px-3 py-1.5 text-left transition-colors ${
                               selected
-                                ? 'bg-[#1D222E] text-[#E6E9F0]'
+                                ? 'workspace-profile-item-selected bg-[#1D222E] text-[#E6E9F0]'
                                 : 'text-[#CBD3E1] hover:bg-[#1A2030]'
                             }`}
                           >
                             <Check
                               className={`mt-0.5 h-3.5 w-3.5 shrink-0 ${
-                                selected ? 'text-[#E5A034]' : 'text-transparent'
+                                selected ? 'workspace-profile-check text-[#E5A034]' : 'text-transparent'
                               }`}
                             />
                             <div className="min-w-0 flex-1">
                               <div className="text-xs font-medium">{profile.label}</div>
-                              <div className="font-mono text-[10px] text-[#6E7A91]">
+                              <div className="workspace-profile-meta font-mono text-[10px] text-[#6E7A91]">
                                 {formatProfileSummary(profile, activeToolchain)}
                               </div>
                             </div>
                           </button>
                         );
                       })}
-                      <div className="my-1.5 border-t border-[#242936]" />
-                      <div className="px-3 pb-1 text-[10px] font-semibold tracking-wider text-[#6E7A91] uppercase">
+                      <div className="workspace-profile-divider my-1.5 border-t border-[#242936]" />
+                      <div className="workspace-profile-heading px-3 pb-1 text-[10px] font-semibold tracking-wider text-[#6E7A91] uppercase">
                         Toolchain
                       </div>
                       {sdccToolchains.length > 1 ? (
@@ -1905,28 +1983,28 @@ export default function App() {
                                 setProfileOpen(false);
                                 showToast(`Switched to ${tc.label}`);
                               }}
-                              className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
+                              className={`workspace-profile-item flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs transition-colors ${
                                 selected
-                                  ? 'bg-[#1D222E] text-[#E6E9F0]'
+                                  ? 'workspace-profile-item-selected bg-[#1D222E] text-[#E6E9F0]'
                                   : 'text-[#CBD3E1] hover:bg-[#1A2030]'
                               }`}
                             >
                               <Check
                                 className={`h-3.5 w-3.5 shrink-0 ${
-                                  selected ? 'text-[#E5A034]' : 'text-transparent'
+                                  selected ? 'workspace-profile-check text-[#E5A034]' : 'text-transparent'
                                 }`}
                               />
                               <span className="font-medium">{tc.label}</span>
-                              <span className="ml-auto font-mono text-[10px] text-[#6E7A91]">
+                              <span className="workspace-profile-meta ml-auto font-mono text-[10px] text-[#6E7A91]">
                                 __sdcccall({tc.sdccCall})
                               </span>
                             </button>
                           );
                         })
                       ) : (
-                        <div className="flex items-center justify-between px-3 py-1 text-xs text-[#8B95A8]">
+                        <div className="workspace-profile-meta flex items-center justify-between px-3 py-1 text-xs text-[#8B95A8]">
                           <span>{activeToolchain.label}</span>
-                          <span className="font-mono text-[10px] text-[#6E7A91]">
+                          <span className="workspace-profile-meta font-mono text-[10px] text-[#6E7A91]">
                             __sdcccall({activeToolchain.sdccCall})
                           </span>
                         </div>
@@ -1938,7 +2016,7 @@ export default function App() {
             })()}
             <button
               onClick={handleSave}
-              className="relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0]"
+              className="workspace-action-btn relative flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0]"
               title="Save pen locally (Ctrl+S)"
             >
               <Save className="h-3.5 w-3.5" />
@@ -1946,13 +2024,13 @@ export default function App() {
               {isDirty && (
                 <span
                   aria-label="Unsaved changes"
-                  className="h-1.5 w-1.5 rounded-full bg-[#E5A034]"
+                  className="workspace-dirty-dot h-1.5 w-1.5 rounded-full bg-[#E5A034]"
                 />
               )}
             </button>
             <button
               onClick={handleShare}
-              className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0]"
+              className="workspace-action-btn flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0]"
               title="Copy shareable link"
             >
               <Share2 className="h-3.5 w-3.5" />
@@ -1960,7 +2038,7 @@ export default function App() {
             </button>
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0] lg:flex"
+              className="workspace-action-btn hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0] lg:flex"
               title="Import .bas, .asm, multiple .c/.h, .rom, .dsk, or .cas files"
             >
               <Upload className="h-3.5 w-3.5" />
@@ -1976,7 +2054,7 @@ export default function App() {
                   minimized: false,
                 })
               }
-              className="hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0] xl:flex"
+              className="workspace-action-btn hidden items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium text-[#8B95A8] whitespace-nowrap transition-colors hover:bg-[#1A1F2B] hover:text-[#E6E9F0] xl:flex"
               title="Reset WebMSX layout to default split view"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -1996,11 +2074,11 @@ export default function App() {
                   }
                   setExportOpen((o) => !o);
                 }}
-                className="flex items-center gap-1 rounded-md border border-[#242936] bg-[#141822] px-2.5 py-1 text-xs font-medium text-[#CBD3E1] whitespace-nowrap transition-colors hover:bg-[#1C2230]"
+                className="workspace-pill-btn flex items-center gap-1 rounded-md border border-[#242936] bg-[#141822] px-2.5 py-1 text-xs font-medium text-[#CBD3E1] whitespace-nowrap transition-colors hover:bg-[#1C2230]"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Export</span>
-                <ChevronDown className="h-3 w-3 text-[#6E7A91]" />
+                <ChevronDown className="workspace-chevron h-3 w-3 text-[#6E7A91]" />
               </button>
               {exportOpen &&
                 createPortal(
@@ -2244,11 +2322,12 @@ export default function App() {
                 Ctrl+Space complete · Ctrl+F find · Drag WebMSX header to move
               </span>
             </div>
-            <div className="solarized-filter min-h-0 flex-1">
+            <div className="min-h-0 flex-1">
               <CodeEditor
                 ref={editorRef}
                 code={code}
                 mode={mode}
+                theme={settings.theme}
                 errorLine={
                   errorLoc && (mode !== 'c' || !errorLoc.file || errorLoc.file === activeFile)
                     ? errorLoc.line

@@ -297,17 +297,17 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
           }`}
         >
           <div className="flex min-w-0 items-center gap-2">
-            <GripHorizontal className="h-3.5 w-3.5 shrink-0 text-[#566074]" />
-            <span className="truncate text-xs font-medium text-[#E6E9F0]">
+            <GripHorizontal className="webmsx-muted h-3.5 w-3.5 shrink-0 text-[#566074]" />
+            <span className="webmsx-title truncate text-xs font-medium text-[#E6E9F0]">
               WebMSX
             </span>
-            <span aria-hidden="true" className="text-[#363D4E]">·</span>
+            <span aria-hidden="true" className="webmsx-sep text-[#363D4E]">·</span>
             <select
               value={settings.machine}
               onPointerDown={(e) => e.stopPropagation()}
               onChange={(e) => onSettingsChange({ machine: e.target.value as MsxMachine })}
               aria-label="Select MSX hardware model"
-              className="cursor-pointer rounded border border-[#242936] bg-[#0B0D11] px-1.5 py-0.5 font-mono text-[11px] text-[#CBD3E1] outline-none hover:border-[#3A4358]"
+              className="webmsx-select cursor-pointer rounded border border-[#242936] bg-[#0B0D11] px-1.5 py-0.5 font-mono text-[11px] text-[#CBD3E1] outline-none hover:border-[#3A4358]"
             >
               {MACHINES.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -315,7 +315,11 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                 </option>
               ))}
             </select>
-            <span className={`hidden text-[11px] sm:inline ${ready ? 'text-emerald-400' : 'text-[#E5A034]'}`}>
+            <span
+              className={`hidden text-[11px] sm:inline ${
+                ready ? 'webmsx-status-ready text-emerald-400' : 'webmsx-status-booting text-[#E5A034]'
+              }`}
+            >
               {ready ? (paused ? 'Paused' : 'Ready') : 'Booting…'}
             </span>
           </div>
@@ -323,7 +327,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
           {/* Rearrange / Dock Position Controls */}
           <div
             onPointerDown={(e) => e.stopPropagation()}
-            className="flex shrink-0 items-center gap-0.5 rounded-md border border-[#242936] bg-[#0B0D11] p-0.5"
+            className="webmsx-dock-group flex shrink-0 items-center gap-0.5 rounded-md border border-[#242936] bg-[#0B0D11] p-0.5"
           >
             {(
               [
@@ -339,9 +343,9 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                 onClick={() => onDockChange(pos)}
                 title={label}
                 aria-label={label}
-                className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${
+                className={`webmsx-btn flex h-6 w-6 items-center justify-center rounded transition-colors ${
                   dock === pos
-                    ? 'bg-[#1D222E] text-[#E5A034]'
+                    ? 'webmsx-dock-btn-active bg-[#1D222E] text-[#E5A034]'
                     : 'text-[#6E7A91] hover:bg-[#171B24] hover:text-[#CBD3E1]'
                 }`}
               >
@@ -352,7 +356,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
               onClick={onMinimize}
               title="Minimize WebMSX"
               aria-label="Minimize WebMSX"
-              className="flex h-6 w-6 items-center justify-center rounded text-[#6E7A91] transition-colors hover:bg-[#171B24] hover:text-[#CBD3E1]"
+              className="webmsx-btn flex h-6 w-6 items-center justify-center rounded text-[#6E7A91] transition-colors hover:bg-[#171B24] hover:text-[#CBD3E1]"
             >
               <Minus className="h-3.5 w-3.5" />
             </button>
@@ -364,7 +368,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
           <div className="flex items-center gap-1">
             <button
               onClick={() => mediaInputRef.current?.click()}
-              className="flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[#A5AEC0] whitespace-nowrap transition-colors hover:bg-[#181D28] hover:text-[#E6E9F0]"
+              className="webmsx-btn flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[#A5AEC0] whitespace-nowrap transition-colors hover:bg-[#181D28] hover:text-[#E6E9F0]"
               title="Load .rom, .dsk, .cas, .zip, or save state into WebMSX"
             >
               <FolderOpen className="h-3.5 w-3.5" />
@@ -377,7 +381,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                 getBridge()?.reset();
                 onNotify('WebMSX reset');
               }}
-              className="flex h-7 w-7 items-center justify-center rounded text-[#8B95A8] transition-colors hover:bg-[#181D28] hover:text-[#E6E9F0]"
+              className="webmsx-btn flex h-7 w-7 items-center justify-center rounded text-[#8B95A8] transition-colors hover:bg-[#181D28] hover:text-[#E6E9F0]"
               title="Reset MSX machine"
               aria-label="Reset MSX"
             >
@@ -389,8 +393,8 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                 const p = getBridge()?.togglePause() ?? false;
                 setPaused(p);
               }}
-              className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#181D28] ${
-                paused ? 'text-[#E5A034]' : 'text-[#8B95A8] hover:text-[#E6E9F0]'
+              className={`webmsx-btn flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#181D28] ${
+                paused ? 'webmsx-btn-active text-[#E5A034]' : 'text-[#8B95A8] hover:text-[#E6E9F0]'
               }`}
               title={paused ? 'Resume emulation' : 'Pause emulation'}
               aria-label={paused ? 'Resume' : 'Pause'}
@@ -400,8 +404,8 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
 
             <button
               onClick={() => onSettingsChange({ soundEnabled: !settings.soundEnabled })}
-              className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#181D28] ${
-                settings.soundEnabled ? 'text-[#8B95A8] hover:text-[#E6E9F0]' : 'text-red-400'
+              className={`webmsx-btn flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#181D28] ${
+                settings.soundEnabled ? 'text-[#8B95A8] hover:text-[#E6E9F0]' : 'webmsx-btn-danger text-red-400'
               }`}
               title={settings.soundEnabled ? 'Mute audio' : 'Unmute audio'}
               aria-label={settings.soundEnabled ? 'Mute' : 'Unmute'}
@@ -414,8 +418,8 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
             {/* Speed toggle */}
             <button
               onClick={() => onSettingsChange({ speed: settings.speed === '1x' ? 'max' : '1x' })}
-              className={`rounded px-2 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap transition-colors hover:bg-[#181D28] ${
-                settings.speed !== '1x' ? 'text-[#E5A034]' : 'text-[#8B95A8]'
+              className={`webmsx-btn rounded px-2 py-0.5 font-mono text-[11px] font-medium whitespace-nowrap transition-colors hover:bg-[#181D28] ${
+                settings.speed !== '1x' ? 'webmsx-btn-active text-[#E5A034]' : 'text-[#8B95A8]'
               }`}
               title="Toggle 10x turbo emulation speed"
             >
@@ -424,8 +428,8 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
 
             <button
               onClick={() => onSettingsChange({ crtScanlines: !settings.crtScanlines })}
-              className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#181D28] ${
-                settings.crtScanlines ? 'text-[#E5A034]' : 'text-[#8B95A8] hover:text-[#E6E9F0]'
+              className={`webmsx-btn flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#181D28] ${
+                settings.crtScanlines ? 'webmsx-btn-active text-[#E5A034]' : 'text-[#8B95A8] hover:text-[#E6E9F0]'
               }`}
               title="Toggle CRT scanline overlay"
               aria-label="Toggle CRT scanlines"
@@ -435,8 +439,8 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
 
             <button
               onClick={() => onSettingsChange({ showWmsxBar: !settings.showWmsxBar })}
-              className={`flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#181D28] ${
-                settings.showWmsxBar ? 'text-[#E5A034]' : 'text-[#8B95A8] hover:text-[#E6E9F0]'
+              className={`webmsx-btn flex h-7 w-7 items-center justify-center rounded transition-colors hover:bg-[#181D28] ${
+                settings.showWmsxBar ? 'webmsx-btn-active text-[#E5A034]' : 'text-[#8B95A8] hover:text-[#E6E9F0]'
               }`}
               title="Toggle native WebMSX control bar (disks, tapes, save states, settings)"
               aria-label="Toggle WebMSX native bar"
@@ -446,7 +450,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
 
             <button
               onClick={onScreenshot}
-              className="flex h-7 w-7 items-center justify-center rounded text-[#8B95A8] transition-colors hover:bg-[#181D28] hover:text-[#E6E9F0]"
+              className="webmsx-btn flex h-7 w-7 items-center justify-center rounded text-[#8B95A8] transition-colors hover:bg-[#181D28] hover:text-[#E6E9F0]"
               title="Save PNG screenshot"
               aria-label="Save screenshot"
             >
@@ -455,7 +459,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
 
             <button
               onClick={toggleFullscreen}
-              className="flex h-7 w-7 items-center justify-center rounded text-[#8B95A8] transition-colors hover:bg-[#181D28] hover:text-[#E6E9F0]"
+              className="webmsx-btn flex h-7 w-7 items-center justify-center rounded text-[#8B95A8] transition-colors hover:bg-[#181D28] hover:text-[#E6E9F0]"
               title="Toggle fullscreen"
               aria-label="Toggle fullscreen"
             >
@@ -495,12 +499,12 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
         {/* Collapsible Console & Direct Command Sender (hidden when floating small or fullscreen) */}
         {!isFloating && !isFullscreen && (
           <div className="webmsx-console flex shrink-0 flex-col border-t border-[#1F2430] bg-[#10131A]">
-            <div className="flex h-8 items-center justify-between px-3">
-              <div className="flex items-center gap-2 text-xs text-[#8B95A8]">
-                <Terminal className="h-3.5 w-3.5 text-[#636D82]" />
+            <div className="webmsx-console-header flex h-8 items-center justify-between px-3">
+              <div className="webmsx-console-title flex items-center gap-2 text-xs text-[#8B95A8]">
+                <Terminal className="webmsx-muted h-3.5 w-3.5 text-[#636D82]" />
                 <span className="font-medium">Console</span>
                 {consoleEntries.length > 0 && (
-                  <span className="font-mono text-[11px] tabular-nums text-[#566074]">
+                  <span className="webmsx-console-muted font-mono text-[11px] tabular-nums text-[#566074]">
                     ({consoleEntries.length})
                   </span>
                 )}
@@ -509,7 +513,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                 {consoleOpen && consoleEntries.length > 0 && (
                   <button
                     onClick={onClearConsole}
-                    className="flex h-6 w-6 items-center justify-center rounded text-[#6E7A91] hover:bg-[#1A1F2B] hover:text-[#CBD3E1]"
+                    className="webmsx-btn flex h-6 w-6 items-center justify-center rounded text-[#6E7A91] hover:bg-[#1A1F2B] hover:text-[#CBD3E1]"
                     title="Clear console"
                     aria-label="Clear console"
                   >
@@ -518,7 +522,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                 )}
                 <button
                   onClick={() => setConsoleOpen((o) => !o)}
-                  className="flex h-6 w-6 items-center justify-center rounded text-[#6E7A91] hover:bg-[#1A1F2B] hover:text-[#CBD3E1]"
+                  className="webmsx-btn flex h-6 w-6 items-center justify-center rounded text-[#6E7A91] hover:bg-[#1A1F2B] hover:text-[#CBD3E1]"
                   aria-label={consoleOpen ? 'Collapse console' : 'Expand console'}
                 >
                   {consoleOpen ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
@@ -527,20 +531,22 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
             </div>
 
             {consoleOpen && (
-              <div className="flex h-32 flex-col border-t border-[#1F2430] bg-[#0B0D11]">
+              <div className="webmsx-console-body flex h-32 flex-col border-t border-[#1F2430] bg-[#0B0D11]">
                 <div className="flex-1 overflow-y-auto px-3 py-2 font-mono text-[12px] leading-5">
                   {consoleEntries.length === 0 ? (
-                    <p className="text-[#4E5668]">
+                    <p className="webmsx-console-muted text-[#4E5668]">
                       WebMSX ready. Press Run to type BASIC or load assembled Z80 ROM.
                     </p>
                   ) : (
                     consoleEntries.map((entry) => (
                       <div key={entry.id} className="flex items-baseline gap-2.5">
-                        <span className="shrink-0 tabular-nums text-[#454D5E]">{entry.timestamp}</span>
+                        <span className="webmsx-console-muted shrink-0 tabular-nums text-[#454D5E]">
+                          {entry.timestamp}
+                        </span>
                         {entry.line !== undefined ? (
                           <button
                             onClick={() => onJumpToLine(entry.line!, entry.file)}
-                            className="text-left text-red-400 underline-offset-2 hover:underline"
+                            className="webmsx-console-error text-left text-red-400 underline-offset-2 hover:underline"
                           >
                             {entry.message}
                           </button>
@@ -548,10 +554,10 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                           <span
                             className={
                               entry.kind === 'error'
-                                ? 'text-red-400'
+                                ? 'webmsx-console-error text-red-400'
                                 : entry.kind === 'system'
-                                ? 'text-[#8B95A8]'
-                                : 'text-[#CBD3E1]'
+                                ? 'webmsx-console-system text-[#8B95A8]'
+                                : 'webmsx-console-text text-[#CBD3E1]'
                             }
                           >
                             {entry.message}
@@ -567,18 +573,18 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
                     e.preventDefault();
                     onDirectCmdSubmit();
                   }}
-                  className="flex shrink-0 items-center gap-2 border-t border-[#1F2430] bg-[#0E1117] px-3 py-1"
+                  className="webmsx-console-form flex shrink-0 items-center gap-2 border-t border-[#1F2430] bg-[#0E1117] px-3 py-1"
                 >
                   <input
                     type="text"
                     value={directCmd}
                     onChange={(e) => onDirectCmdChange(e.target.value)}
                     placeholder="Send command to WebMSX (e.g. PRINT 2+2, COLOR 15,2,2, BEEP)"
-                    className="w-full bg-transparent font-mono text-[12px] text-[#E6E9F0] placeholder-[#4E5668] outline-none"
+                    className="webmsx-console-input w-full bg-transparent font-mono text-[12px] text-[#E6E9F0] placeholder-[#4E5668] outline-none"
                   />
                   <button
                     type="submit"
-                    className="shrink-0 rounded px-2 py-0.5 text-[11px] font-medium text-[#8B95A8] hover:bg-[#1D222E] hover:text-[#E6E9F0]"
+                    className="webmsx-btn shrink-0 rounded px-2 py-0.5 text-[11px] font-medium text-[#8B95A8] hover:bg-[#1D222E] hover:text-[#E6E9F0]"
                   >
                     Send
                   </button>

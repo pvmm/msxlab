@@ -811,3 +811,156 @@ export const msxLabHighlightStyle = HighlightStyle.define([
   { tag: t.comment, color: '#637085', fontStyle: 'italic' },
   { tag: t.operator, color: '#8B95A8' },
 ]);
+
+// ---------------------------------------------------------------------------
+// Native Solarized Light Theme & High-Contrast Syntax Colors
+// ---------------------------------------------------------------------------
+
+export const msxLabSolarizedLightTheme = EditorView.theme(
+  {
+    '&': {
+      height: '100%',
+      backgroundColor: '#FDF6E3',
+      color: '#073642',
+      fontFamily: '"JetBrains Mono", monospace',
+      fontSize: '13px',
+    },
+    '.cm-scroller': {
+      overflow: 'auto',
+      fontFamily: '"JetBrains Mono", monospace',
+      lineHeight: '22px',
+      fontVariantLigatures: 'none',
+    },
+    '.cm-content': {
+      padding: '14px 0',
+      caretColor: '#B58900',
+    },
+    '.cm-line': {
+      padding: '0 16px',
+    },
+    '.cm-gutters': {
+      backgroundColor: '#EEE8D5',
+      color: '#475D64',
+      borderRight: '1px solid #D6CDB8',
+      minWidth: '48px',
+      userSelect: 'none',
+    },
+    '.cm-lineNumbers .cm-gutterElement': {
+      padding: '0 10px 0 8px',
+      fontSize: '12px',
+      fontVariantNumeric: 'tabular-nums',
+    },
+    '.cm-activeLineGutter': {
+      backgroundColor: '#E4DEC9',
+      color: '#073642',
+    },
+    '.cm-activeLine': {
+      backgroundColor: 'rgba(238, 232, 213, 0.65)',
+    },
+    '.cm-cursor, .cm-dropCursor': {
+      borderLeftColor: '#B58900',
+      borderLeftWidth: '2px',
+    },
+    '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
+      backgroundColor: 'rgba(181, 137, 0, 0.18)',
+    },
+    '.cm-matchingBracket': {
+      backgroundColor: 'rgba(181, 137, 0, 0.22)',
+      outline: '1px solid rgba(181, 137, 0, 0.55)',
+      color: '#073642',
+    },
+    '.cm-errorLine': {
+      backgroundColor: 'rgba(220, 50, 47, 0.12)',
+    },
+    '.cm-errorLineGutter': {
+      backgroundColor: 'rgba(220, 50, 47, 0.18)',
+      color: '#C42B28',
+      fontWeight: '600',
+    },
+    '.cm-tooltip': {
+      backgroundColor: '#FDF6E3',
+      border: '1px solid #D6CDB8',
+      borderRadius: '6px',
+      boxShadow: '0 12px 28px rgba(7, 54, 66, 0.16)',
+      overflow: 'hidden',
+    },
+    '.cm-tooltip.cm-tooltip-autocomplete > ul': {
+      fontFamily: '"JetBrains Mono", monospace',
+      fontSize: '12px',
+      maxHeight: '240px',
+    },
+    '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
+      padding: '5px 10px',
+      display: 'flex',
+      alignItems: 'center',
+      gap: '10px',
+      color: '#073642',
+    },
+    '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': {
+      backgroundColor: '#EEE8D5',
+      color: '#002B36',
+    },
+    '.cm-completionLabel': {
+      fontWeight: '500',
+    },
+    '.cm-completionDetail': {
+      marginLeft: 'auto',
+      color: '#586E75',
+      fontStyle: 'normal',
+      fontSize: '11px',
+    },
+    '.cm-completionInfo': {
+      backgroundColor: '#EEE8D5',
+      borderLeft: '1px solid #D6CDB8',
+      color: '#073642',
+      fontFamily: '"DM Sans", sans-serif',
+      fontSize: '12px',
+      padding: '8px 12px',
+      maxWidth: '260px',
+    },
+    '.cm-panels': {
+      backgroundColor: '#EEE8D5',
+      color: '#073642',
+      borderTop: '1px solid #D6CDB8',
+    },
+    '.cm-search': {
+      fontFamily: '"DM Sans", sans-serif',
+      fontSize: '12px',
+      padding: '6px 10px',
+    },
+    '.cm-search input, .cm-search button': {
+      backgroundColor: '#FDF6E3',
+      border: '1px solid #C9C0AA',
+      borderRadius: '4px',
+      color: '#073642',
+      padding: '3px 8px',
+      fontSize: '12px',
+    },
+    '.cm-search button:hover': {
+      backgroundColor: '#E4DEC9',
+    },
+    '.cm-searchMatch': {
+      backgroundColor: 'rgba(181, 137, 0, 0.22)',
+    },
+    '.cm-searchMatch.cm-searchMatch-selected': {
+      backgroundColor: 'rgba(181, 137, 0, 0.45)',
+    },
+  },
+  { dark: false }
+);
+
+export const msxLabSolarizedLightHighlightStyle = HighlightStyle.define([
+  { tag: t.keyword, color: '#9C5700', fontWeight: '600' },
+  { tag: t.meta, color: '#A83D12', fontWeight: '600' },
+  { tag: t.function(t.variableName), color: '#1D6FA5' },
+  { tag: t.standard(t.variableName), color: '#1D6FA5' },
+  { tag: t.typeName, color: '#1D6FA5' },
+  { tag: t.labelName, color: '#4F656C' },
+  { tag: t.special(t.variableName), color: '#5B5EA6' },
+  { tag: t.variableName, color: '#073642' },
+  { tag: t.string, color: '#146660' },
+  { tag: t.number, color: '#A8245E' },
+  { tag: t.comment, color: '#4F656C', fontStyle: 'italic' },
+  { tag: t.operator, color: '#475D64' },
+]);
+
