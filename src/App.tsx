@@ -23,6 +23,7 @@ import { WebMsxHandle, WebMsxPane } from './components/WebMsxPane';
 import { EXAMPLE_PENS } from './data/examples';
 import { renumberBasic } from './emulator/basic';
 import {
+  CRT0_C_SOURCE,
   CRT0_SOURCE,
   DEFAULT_BUILD_PROFILE_ID,
   DEFAULT_TOOLCHAIN_ID,
@@ -1116,10 +1117,20 @@ export default function App() {
 
   const handleExportZip = useCallback(() => {
     const slug = (title.trim() || 'msx-c-project').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const blob = createZipBlob(projectFiles);
+    const sdkFiles: ProjectFile[] = [
+      { name: 'msx.h', content: MSX_H_SOURCE },
+      { name: 'crt0.c', content: CRT0_C_SOURCE },
+      { name: 'crt0.s', content: CRT0_SOURCE },
+    ];
+    const existingNames = new Set(projectFiles.map((file) => file.name));
+    const exportFiles = [
+      ...projectFiles,
+      ...sdkFiles.filter((file) => !existingNames.has(file.name)),
+    ];
+    const blob = createZipBlob(exportFiles);
     triggerDownload(`${slug}.zip`, blob, 'application/zip');
     setExportOpen(false);
-    showToast(`Exported ${slug}.zip (${projectFiles.length} files)`);
+    showToast(`Exported ${slug}.zip (${exportFiles.length} files)`);
   }, [projectFiles, title, showToast]);
 
   const handleExportRom = useCallback(async () => {

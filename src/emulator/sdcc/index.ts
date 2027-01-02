@@ -21,7 +21,7 @@ export {
   parseLineDiagnostic,
   parseMapSizes,
 } from './romLinker';
-export { CRT0_SOURCE, MSX_C_HELPERS, MSX_H_SOURCE } from './sdk';
+export { CRT0_C_SOURCE, CRT0_SOURCE, MSX_C_HELPERS, MSX_H_SOURCE } from './sdk';
 export {
   ensureToolchain,
   isSdccLoaded,
