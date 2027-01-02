@@ -8,12 +8,14 @@ import {
   ListOrdered,
   Loader2,
   Monitor,
+  Moon,
   Pencil,
   Play,
   RotateCcw,
   Save,
   Share2,
   SlidersHorizontal,
+  Sun,
   Upload,
   X,
 } from 'lucide-react';
@@ -1610,7 +1612,9 @@ export default function App() {
     layout.dock === 'left' || layout.dock === 'top' ? 'order-1' : 'order-3';
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0B0D11] text-[#E6E9F0]">
+    <div className={`flex h-screen w-screen flex-col overflow-hidden bg-[#0B0D11] text-[#E6E9F0] ${
+      settings.theme === 'bright' ? 'theme-bright' : ''
+    }`}>
       <input
         ref={fileInputRef}
         type="file"
@@ -1658,7 +1662,24 @@ export default function App() {
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            onClick={() =>
+              setSettings((prev) => ({
+                ...prev,
+                theme: prev.theme === 'bright' ? 'dark' : 'bright',
+              }))
+            }
+            className="flex h-8 w-8 items-center justify-center rounded-md border border-[#242936] bg-[#141822] text-[#8B95A8] transition-colors hover:bg-[#1C2230] hover:text-[#E6E9F0]"
+            title={settings.theme === 'bright' ? 'Use dark theme' : 'Use bright theme'}
+            aria-label={settings.theme === 'bright' ? 'Use dark theme' : 'Use bright theme'}
+          >
+            {settings.theme === 'bright' ? (
+              <Moon className="h-4 w-4" />
+            ) : (
+              <Sun className="h-4 w-4" />
+            )}
+          </button>
           <button
             onClick={() => handleRun()}
             disabled={isCompiling}
@@ -2197,7 +2218,7 @@ export default function App() {
       {/* Single Persistent WebMSX 6.0 Instance (never unmounts when dragged, docked, minimized, fullscreen, or switching tabs!) */}
       <div
         style={emulatorContainerStyle}
-        className={`${
+        className={`webmsx-emulator-container ${
           isFullscreen || showFloatingEmulator || showDockedEmulator ? 'flex' : 'hidden'
         } min-h-0 min-w-0 flex-col overflow-hidden`}
       >

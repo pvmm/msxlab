@@ -8,6 +8,8 @@ export type SpeedPreset = '1x' | '4x' | 'max';
 
 export type ScaleMode = 'fit' | 'pixel';
 
+export type ThemeMode = 'dark' | 'bright';
+
 export type InspectorTab = 'console' | 'vdp' | 'cpu';
 
 export type MsxMachine = 'MSX1' | 'MSX2' | 'MSX2P' | 'MSXTR';
@@ -44,6 +46,7 @@ export interface ConsoleEntry {
 }
 
 export interface EmulatorSettings {
+  theme: ThemeMode;
   crtScanlines: boolean;
   crtVignette: boolean;
   soundEnabled: boolean;

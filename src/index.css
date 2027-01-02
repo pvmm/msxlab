@@ -17,6 +17,25 @@
     font-family: "DM Sans", sans-serif;
   }
 
+  .theme-bright > header,
+  .theme-bright > main,
+  .theme-bright > .fixed:not(.webmsx-emulator-container) {
+    filter: invert(0.94) hue-rotate(180deg);
+  }
+
+  .theme-bright .webmsx-console {
+    filter: invert(0.94) hue-rotate(180deg);
+  }
+
+  .theme-bright .webmsx-titlebar,
+  .theme-bright .webmsx-controls {
+    filter: invert(0.94) hue-rotate(180deg);
+  }
+
+  .theme-bright .webmsx-frame {
+    color-scheme: light;
+  }
+
   /* Custom refined dark scrollbars */
   ::-webkit-scrollbar {
     width: 8px;

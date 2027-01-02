@@ -7,6 +7,7 @@ const DRAFT_KEY = 'msxlab_active_draft_v1';
 const LAST_BUILD_KEY = 'msxlab_last_build_v1';
 
 export const DEFAULT_SETTINGS: EmulatorSettings = {
+  theme: 'dark',
   crtScanlines: false,
   crtVignette: false,
   soundEnabled: true,

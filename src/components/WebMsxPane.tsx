@@ -209,6 +209,15 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
     }, [ready, settings.showWmsxBar]);
 
     useEffect(() => {
+      const body = iframeRef.current?.contentDocument?.body;
+      if (!body) return;
+      body.classList.toggle(
+        'msxlab-bright',
+        settings.theme === 'bright' && !settings.showWmsxBar
+      );
+    }, [ready, settings.theme, settings.showWmsxBar]);
+
+    useEffect(() => {
       if (!ready) return;
       getBridge()?.setSpeed(settings.speed);
     }, [ready, settings.speed]);
@@ -247,7 +256,9 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
     return (
       <div
         ref={paneRef}
-        className={`flex h-full w-full flex-col overflow-hidden bg-[#08090D] ${
+        className={`webmsx-frame flex h-full w-full flex-col overflow-hidden ${
+          settings.theme === 'bright' ? 'bg-[#F1F3F6]' : 'bg-[#08090D]'
+        } ${
           isFloating && !isFullscreen
             ? 'rounded-lg border border-[#2F374A] shadow-[0_24px_60px_rgba(0,0,0,0.68)]'
             : ''
@@ -269,7 +280,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
         <div
           onPointerDown={isFullscreen ? undefined : onStartDrag}
           title={isFullscreen ? 'Press Esc or click minimize icon to exit fullscreen' : 'Drag to move or snap WebMSX to any edge'}
-          className={`flex h-10 shrink-0 select-none items-center justify-between gap-2 border-b border-[#1F2430] bg-[#10131A] px-2.5 ${
+          className={`webmsx-titlebar flex h-10 shrink-0 select-none items-center justify-between gap-2 border-b border-[#1F2430] bg-[#10131A] px-2.5 ${
             isFullscreen ? '' : 'cursor-grab active:cursor-grabbing'
           }`}
         >
@@ -337,7 +348,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
         </div>
 
         {/* Compact Emulator Controls Bar */}
-        <div className="flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#1A1F2B] bg-[#0D1017] px-2.5">
+        <div className="webmsx-controls flex h-9 shrink-0 items-center justify-between gap-2 border-b border-[#1A1F2B] bg-[#0D1017] px-2.5">
           <div className="flex items-center gap-1">
             <button
               onClick={() => mediaInputRef.current?.click()}
@@ -471,7 +482,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
 
         {/* Collapsible Console & Direct Command Sender (hidden when floating small or fullscreen) */}
         {!isFloating && !isFullscreen && (
-          <div className="flex shrink-0 flex-col border-t border-[#1F2430] bg-[#10131A]">
+          <div className="webmsx-console flex shrink-0 flex-col border-t border-[#1F2430] bg-[#10131A]">
             <div className="flex h-8 items-center justify-between px-3">
               <div className="flex items-center gap-2 text-xs text-[#8B95A8]">
                 <Terminal className="h-3.5 w-3.5 text-[#636D82]" />
