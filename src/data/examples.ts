@@ -1703,9 +1703,9 @@ static void init_car_sprite(void) {
     uint8_t p;
     msx_sprite_mode(SPRITE_16X16_MAG);
     /* Clear all Sprite Mode 2 VRAM tables cleanly across 64KB address space */
-    vdp_fill16(VRAM_SPR_COL,  512, 0x00);
-    vdp_fill16(VRAM_SPR_PAT, 2048, 0x00);
-    vdp_fill16(VRAM_SPR_ATTR, 128, 0x00);
+    msx_filvrm(VRAM_SPR_COL,  512, 0x00);
+    msx_filvrm(VRAM_SPR_PAT, 2048, 0x00);
+    msx_filvrm(VRAM_SPR_ATTR, 128, 0x00);
     /* Planes 2..5 use 0xD4 (hidden when idle); planes 6..31 terminate at Y=0xD8 */
     for (p = 2; p < 2 + NUM_TRAFFIC; p++) {
         msx_vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD4);
