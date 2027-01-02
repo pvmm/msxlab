@@ -84,6 +84,7 @@ IHX := $(PROGRAM).ihx
 BIN := $(PROGRAM).bin
 ROM := $(PROGRAM).rom
 C_SOURCES := $(shell find . -type f -name '*.c' ! -name 'crt0.c' -print)
+REL_OBJECTS := $(C_SOURCES:.c=.rel)
 
 .PHONY: all c asm rom clean
 
@@ -91,11 +92,14 @@ all: rom
 
 c: $(IHX)
 
-$(IHX): crt0.s crt0.c $(C_SOURCES)
+$(IHX): crt0.s crt0.c $(REL_OBJECTS)
 	$(SDASZ80) -g -o crt0.rel crt0.s
-	$(SDCC) -mz80 --std-c11 --no-std-crt0 --opt-code-size -I. \\
-	  --code-loc 0x4010 --data-loc 0xC000 \\
-	  crt0.rel crt0.c $(C_SOURCES) -o $(IHX)
+	$(SDCC) -mz80 --std-c11 --opt-code-size -I. -c crt0.c -o crt0_c.rel
+	$(SDCC) -mz80 --no-std-crt0 --code-loc 0x4010 --data-loc 0xC000 \\
+	  crt0.rel crt0_c.rel $(REL_OBJECTS) -o $(IHX)
+
+%.rel: %.c
+	$(SDCC) -mz80 --std-c11 --opt-code-size -I. -c $< -o $@
 
 $(BIN): $(IHX)
 	$(HEX2BIN) $(IHX)
@@ -107,7 +111,7 @@ asm:
 	$(PASMO) --bin main.asm main.bin
 
 clean:
-	rm -f crt0.rel $(IHX) $(BIN) $(ROM) main.bin
+	rm -f crt0.rel crt0_c.rel $(REL_OBJECTS) $(IHX) $(BIN) $(ROM) main.bin
 `;
 
 function buildCCompileKey(
