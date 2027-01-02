@@ -1,4 +1,4 @@
-# MSXLab
+# MSXLab Code Editor
 
 MSXLab is a modern, dark-mode MSX coding studio inspired by [msxpen.com](https://msxpen.com), running **100% client-side in the browser** with no backend or server-side compilation required.
 
