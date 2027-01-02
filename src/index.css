@@ -23,8 +23,48 @@
     filter: invert(0.94) hue-rotate(180deg);
   }
 
+  .theme-solarized > header,
+  .theme-solarized > main,
+  .theme-solarized > .fixed:not(.webmsx-emulator-container) {
+    filter: invert(0.94) hue-rotate(180deg) sepia(0.65) saturate(1.35) hue-rotate(25deg) brightness(1.18);
+  }
+
+  .theme-solarized {
+    background-color: #FDF6E3 !important;
+    color: #586E75 !important;
+  }
+
+  .theme-solarized > header,
+  .theme-solarized > main {
+    background-color: transparent !important;
+  }
+
+  .theme-solarized-dark > header,
+  .theme-solarized-dark > main,
+  .theme-solarized-dark > .fixed:not(.webmsx-emulator-container) {
+    filter: sepia(0.45) saturate(0.9) hue-rotate(145deg) brightness(0.78);
+  }
+
+  .theme-gnome > header,
+  .theme-gnome > main,
+  .theme-gnome > .fixed:not(.webmsx-emulator-container) {
+    filter: invert(0.94) hue-rotate(180deg) sepia(0.18) saturate(1.25) hue-rotate(170deg) brightness(1.04);
+  }
+
   .theme-bright .webmsx-console {
     filter: invert(0.94) hue-rotate(180deg);
+  }
+
+  .theme-solarized .webmsx-console {
+    filter: invert(0.94) hue-rotate(180deg) sepia(0.65) saturate(1.35) hue-rotate(25deg) brightness(1.18);
+  }
+
+  .theme-solarized-dark .webmsx-console {
+    filter: sepia(0.45) saturate(0.9) hue-rotate(145deg) brightness(0.78);
+  }
+
+  .theme-gnome .webmsx-console {
+    filter: invert(0.94) hue-rotate(180deg) sepia(0.18) saturate(1.25) hue-rotate(170deg) brightness(1.04);
   }
 
   .theme-bright .webmsx-titlebar,
@@ -32,7 +72,27 @@
     filter: invert(0.94) hue-rotate(180deg);
   }
 
+  .theme-solarized .webmsx-titlebar,
+  .theme-solarized .webmsx-controls {
+    filter: invert(0.94) hue-rotate(180deg) sepia(0.65) saturate(1.35) hue-rotate(25deg) brightness(1.18);
+  }
+
+  .theme-solarized-dark .webmsx-titlebar,
+  .theme-solarized-dark .webmsx-controls {
+    filter: sepia(0.45) saturate(0.9) hue-rotate(145deg) brightness(0.78);
+  }
+
+  .theme-gnome .webmsx-titlebar,
+  .theme-gnome .webmsx-controls {
+    filter: invert(0.94) hue-rotate(180deg) sepia(0.18) saturate(1.25) hue-rotate(170deg) brightness(1.04);
+  }
+
   .theme-bright .webmsx-frame {
+    color-scheme: light;
+  }
+
+  .theme-solarized .webmsx-frame,
+  .theme-gnome .webmsx-frame {
     color-scheme: light;
   }
 

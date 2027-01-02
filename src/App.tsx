@@ -8,14 +8,12 @@ import {
   ListOrdered,
   Loader2,
   Monitor,
-  Moon,
   Pencil,
   Play,
   RotateCcw,
   Save,
   Share2,
   SlidersHorizontal,
-  Sun,
   Upload,
   X,
 } from 'lucide-react';
@@ -1612,9 +1610,7 @@ export default function App() {
     layout.dock === 'left' || layout.dock === 'top' ? 'order-1' : 'order-3';
 
   return (
-    <div className={`flex h-screen w-screen flex-col overflow-hidden bg-[#0B0D11] text-[#E6E9F0] ${
-      settings.theme === 'bright' ? 'theme-bright' : ''
-    }`}>
+    <div className={`flex h-screen w-screen flex-col overflow-hidden bg-[#0B0D11] text-[#E6E9F0] theme-${settings.theme}`}>
       <input
         ref={fileInputRef}
         type="file"
@@ -1663,23 +1659,24 @@ export default function App() {
         </nav>
 
         <div className="flex shrink-0 items-center gap-2">
-          <button
-            onClick={() =>
+          <select
+            value={settings.theme}
+            onChange={(e) =>
               setSettings((prev) => ({
                 ...prev,
-                theme: prev.theme === 'bright' ? 'dark' : 'bright',
+                theme: e.target.value as EmulatorSettings['theme'],
               }))
             }
-            className="flex h-8 w-8 items-center justify-center rounded-md border border-[#242936] bg-[#141822] text-[#8B95A8] transition-colors hover:bg-[#1C2230] hover:text-[#E6E9F0]"
-            title={settings.theme === 'bright' ? 'Use dark theme' : 'Use bright theme'}
-            aria-label={settings.theme === 'bright' ? 'Use dark theme' : 'Use bright theme'}
+            aria-label="Theme"
+            title="Theme"
+            className="h-8 rounded-md border border-[#242936] bg-[#141822] px-2 text-xs font-medium text-[#CBD3E1] outline-none transition-colors hover:bg-[#1C2230]"
           >
-            {settings.theme === 'bright' ? (
-              <Moon className="h-4 w-4" />
-            ) : (
-              <Sun className="h-4 w-4" />
-            )}
-          </button>
+            <option value="dark">Dark</option>
+            <option value="bright">Bright</option>
+            <option value="solarized">Solarized</option>
+            <option value="solarized-dark">Solarized Dark</option>
+            <option value="gnome">GNOME colors</option>
+          </select>
           <button
             onClick={() => handleRun()}
             disabled={isCompiling}

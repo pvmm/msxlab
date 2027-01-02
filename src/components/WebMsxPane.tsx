@@ -212,8 +212,12 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
       const body = iframeRef.current?.contentDocument?.body;
       if (!body) return;
       body.classList.toggle(
-        'msxlab-bright',
-        settings.theme === 'bright' && !settings.showWmsxBar
+        'msxlab-themed-canvas',
+        (settings.theme === 'bright' ||
+          settings.theme === 'solarized' ||
+          settings.theme === 'solarized-dark' ||
+          settings.theme === 'gnome') &&
+        !settings.showWmsxBar
       );
     }, [ready, settings.theme, settings.showWmsxBar]);
 
@@ -257,7 +261,15 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
       <div
         ref={paneRef}
         className={`webmsx-frame flex h-full w-full flex-col overflow-hidden ${
-          settings.theme === 'bright' ? 'bg-[#F1F3F6]' : 'bg-[#08090D]'
+          settings.theme === 'bright'
+            ? 'bg-[#F1F3F6]'
+            : settings.theme === 'solarized'
+            ? 'bg-[#FDF6E3]'
+            : settings.theme === 'solarized-dark'
+            ? 'bg-[#002B36]'
+            : settings.theme === 'gnome'
+            ? 'bg-[#F6F5F4]'
+            : 'bg-[#08090D]'
         } ${
           isFloating && !isFullscreen
             ? 'rounded-lg border border-[#2F374A] shadow-[0_24px_60px_rgba(0,0,0,0.68)]'

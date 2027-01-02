@@ -8,7 +8,7 @@ export type SpeedPreset = '1x' | '4x' | 'max';
 
 export type ScaleMode = 'fit' | 'pixel';
 
-export type ThemeMode = 'dark' | 'bright';
+export type ThemeMode = 'dark' | 'bright' | 'solarized' | 'solarized-dark' | 'gnome';
 
 export type InspectorTab = 'console' | 'vdp' | 'cpu';
 
