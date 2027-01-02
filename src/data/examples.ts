@@ -1203,7 +1203,6 @@ void main(void) {
     description: 'Fake 3D OutRun-style road in MSX2+ SCREEN 5 (256x212, 16 colors). A Z80 raster loop updates V9958 horizontal scroll registers R#26 (8px coarse) and R#27 (0-7px fine) per scanline via S#2 HR/VR polling, while palette cycling drives forward motion with zero VRAM redraws.',
     controls: 'Left / Right arrows or Joystick: bend the road',
     code: rawSource`#include <stdint.h>
-#include <stdarg.h>
 #include "msx.h"
 
 /*
@@ -2003,24 +2002,6 @@ __asm
 __endasm;
 }
 
-#define P_DEBUG_MODE            0x2E
-#define P_DEBUG_DATA            0x2F
-__sfr __at(P_DEBUG_MODE) io_Debug_Mode; // Mode Set Register. (Write only)
-__sfr __at(P_DEBUG_DATA) io_Debug_Data; // Data Register. (Write only)
-
-void debug(const uint8_t* format, ...)
-{
-    va_list args;
-
-    va_start(args, format);
-    uint16_t val = ((uint16_t)args - sizeof(format));
-    va_end(args);
-
-    io_Debug_Mode = 1;
-    io_Debug_Data = val & 0xFF; // low byte
-    io_Debug_Data = val >> 8; // high byte
-}
-
 void main(void) {
     uint8_t d;
     int8_t curve_fp = 0;
@@ -2046,7 +2027,7 @@ void main(void) {
         }
     }
 
-    debug("%s\n", "Starting ROM...");
+    msx_debug("%s\n", "Starting ROM...");
 
     /* Precompute quadratic perspective bend weights (0..127) and deltas */
     for (d = 0; d < ROAD_LINES; d++) {
@@ -2139,7 +2120,7 @@ void main(void) {
         finish_road_raster();
 
         // debug message
-        debug("%s\n", "frame finished");
+        msx_debug("%s\n", "frame finished");
     }
 }
 `,
@@ -2313,6 +2294,14 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     category: 'C (msx.h)',
     description: 'Positions text cursor (1-based) and prints a null-terminated string via BIOS CHPUT.',
     snippet: 'bios_posit(8, 10);\nmsx_print("HELLO MSX!");',
+    mode: 'c',
+  },
+  {
+    name: 'msx_debug',
+    syntax: 'msx_debug(format, ...);',
+    category: 'C (msx.h)',
+    description: 'Sends the variadic debug argument pointer to the OpenMSX debug device through ports 0x2E/0x2F for OpenMSX debug-device output.',
+    snippet: 'msx_debug("%s\\n", "Starting ROM...");',
     mode: 'c',
   },
   {

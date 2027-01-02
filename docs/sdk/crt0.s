@@ -142,6 +142,18 @@ msx_hex_nibble:
 msx_hex_emit:
     jp 0x00A2
 
+_msx_debug_send::
+    ; HL = address to send to OpenMSX debug device
+    ld   c, #0x2E
+    ld   a, #1
+    out  (c), a
+    ld   c, #0x2F
+    ld   a, l
+    out  (c), a
+    ld   a, h
+    out  (c), a
+    ret
+
 _msx_print_u16::
     ; HL = value
     push ix

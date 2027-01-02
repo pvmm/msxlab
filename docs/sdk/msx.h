@@ -64,6 +64,7 @@ void bios_posit(uint8_t x, uint8_t y);
 void msx_print(const char *s);
 void msx_print_u16(uint16_t n);
 void msx_print_hex8(uint8_t v);
+void msx_debug(const char *format, ...); /* OpenMSX debug device: send variadic argument pointer */
 
 /* Timing & PSG sound */
 typedef void (*MsxVblankFn)(void);

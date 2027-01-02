@@ -1,4 +1,16 @@
 #include "msx.h"
+#include <stdarg.h>
+
+extern void msx_debug_send(uint16_t val);
+
+/* OpenMSX debug device: send the variadic argument pointer via ports 0x2E/0x2F */
+void msx_debug(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    uint16_t val = ((uint16_t)args - sizeof(format));
+    va_end(args);
+    msx_debug_send(val);
+}
 
 /* Direct V9938/V9958 16-bit VRAM fill via R#14 */
 void vdp_fill16(uint16_t addr, uint16_t len, uint8_t val) __naked {

@@ -37,6 +37,7 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 - `void msx_print(const char *s)` — Print a null-terminated string.
 - `void msx_print_u16(uint16_t n)` — Print an unsigned 16-bit integer in decimal.
 - `void msx_print_hex8(uint8_t v)` — Print an 8-bit value as two uppercase hex digits.
+- `void msx_debug(const char *format, ...)` — Send the variadic debug argument pointer to the OpenMSX debug device through ports `0x2E`/`0x2F`. This is intended for OpenMSX debug-device output, not standard MSX hardware.
 
 ### VDP / VRAM
 

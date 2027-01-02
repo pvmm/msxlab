@@ -20,6 +20,7 @@ export const MSX_C_HELPERS: MsxCHelperDoc[] = [
   { label: 'msx_print', detail: '(const char *s)', info: 'Print a null-terminated string at the cursor' },
   { label: 'msx_print_u16', detail: '(uint16_t n)', info: 'Print an unsigned 16-bit integer in decimal' },
   { label: 'msx_print_hex8', detail: '(uint8_t v)', info: 'Print an 8-bit value as two hex digits' },
+  { label: 'msx_debug', detail: '(const char *format, ...)', info: 'Send variadic debug argument pointer to OpenMSX debug device ports 0x2E/0x2F' },
   { label: 'bios_beep', detail: '()', info: 'Play the standard MSX BIOS beep sound' },
   { label: 'bios_gicini', detail: '()', info: 'Initialize the AY-3-8910 PSG sound chip' },
   { label: 'bios_wrtpsg', detail: '(uint8_t reg, uint8_t val)', info: 'Write value to PSG register (0-15)' },
