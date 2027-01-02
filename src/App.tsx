@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   ChevronDown,
@@ -321,6 +322,7 @@ export default function App() {
   const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([]);
   const [directCmd, setDirectCmd] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportMenuPosition, setExportMenuPosition] = useState({ top: 0, right: 0 });
   const [profileOpen, setProfileOpen] = useState(false);
   const [sdccToolchains, setSdccToolchains] = useState<SdccToolchainManifest[]>([
     FALLBACK_TOOLCHAIN_MANIFEST,
@@ -352,6 +354,8 @@ export default function App() {
   const skipRenameBlurRef = useRef(false);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const exportButtonRef = useRef<HTMLButtonElement | null>(null);
+  const exportDropdownRef = useRef<HTMLDivElement | null>(null);
   const profileMenuRef = useRef<HTMLDivElement | null>(null);
   const logIdRef = useRef(1);
   const toastTimerRef = useRef<number | null>(null);
@@ -527,7 +531,12 @@ export default function App() {
   // Close dropdown menus on outside click
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+      if (
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(e.target as Node) &&
+        exportDropdownRef.current &&
+        !exportDropdownRef.current.contains(e.target as Node)
+      ) {
         setExportOpen(false);
       }
       if (profileMenuRef.current && !profileMenuRef.current.contains(e.target as Node)) {
@@ -1972,15 +1981,33 @@ export default function App() {
 
             <div ref={exportMenuRef} className="relative">
               <button
-                onClick={() => setExportOpen((o) => !o)}
+                ref={exportButtonRef}
+                onClick={() => {
+                  const rect = exportButtonRef.current?.getBoundingClientRect();
+                  if (rect) {
+                    setExportMenuPosition({
+                      top: rect.bottom + 6,
+                      right: Math.max(8, window.innerWidth - rect.right),
+                    });
+                  }
+                  setExportOpen((o) => !o);
+                }}
                 className="flex items-center gap-1 rounded-md border border-[#242936] bg-[#141822] px-2.5 py-1 text-xs font-medium text-[#CBD3E1] whitespace-nowrap transition-colors hover:bg-[#1C2230]"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Export</span>
                 <ChevronDown className="h-3 w-3 text-[#6E7A91]" />
               </button>
-              {exportOpen && (
-                <div className="absolute right-0 z-30 mt-1.5 w-52 rounded-md border border-[#242936] bg-[#141822] py-1 shadow-xl">
+              {exportOpen &&
+                createPortal(
+                  <div
+                    ref={exportDropdownRef}
+                    style={{
+                      top: exportMenuPosition.top,
+                      right: exportMenuPosition.right,
+                    }}
+                    className={`export-menu theme-${settings.theme} fixed z-[90] w-52 rounded-md border border-[#242936] bg-[#141822] py-1 shadow-xl`}
+                  >
                   <button
                     onClick={handleExportSource}
                     className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-xs text-[#CBD3E1] hover:bg-[#1E2433]"
@@ -2013,8 +2040,9 @@ export default function App() {
                       <span className="font-mono text-[#6E7A91]">.rom</span>
                     </button>
                   )}
-                </div>
-              )}
+                  </div>,
+                  document.body
+                )}
             </div>
           </div>
         </div>
