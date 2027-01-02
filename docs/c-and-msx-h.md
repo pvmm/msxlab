@@ -29,31 +29,31 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 
 ### Screen & Text
 
-- `void msx_chgmod(uint8_t mode)` — Switch TMS9918A video mode (`0` = 40×24 text, `1` = 32×24 tiles, `2` = 256×192 graphics, `3` = 64×48 multicolor).
-- `void msx_color(uint8_t fg, uint8_t bg, uint8_t bd)` — Set foreground, background, and border colors (`0`–`15`).
-- `void msx_cls(void)` — Clear active screen.
-- `void msx_posit(uint8_t x, uint8_t y)` — Set cursor to 1-based column `x`, row `y`.
-- `void msx_chput(char c)` — Print a single character via BIOS `CHPUT`.
+- `void bios_chgmod(uint8_t mode)` — Switch TMS9918A video mode (`0` = 40×24 text, `1` = 32×24 tiles, `2` = 256×192 graphics, `3` = 64×48 multicolor).
+- `void bios_color(uint8_t fg, uint8_t bg, uint8_t bd)` — Set foreground, background, and border colors (`0`–`15`).
+- `void bios_cls(void)` — Clear active screen.
+- `void bios_posit(uint8_t x, uint8_t y)` — Set cursor to 1-based column `x`, row `y`.
+- `void bios_chput(char c)` — Print a single character via BIOS `CHPUT`.
 - `void msx_print(const char *s)` — Print a null-terminated string.
 - `void msx_print_u16(uint16_t n)` — Print an unsigned 16-bit integer in decimal.
 - `void msx_print_hex8(uint8_t v)` — Print an 8-bit value as two uppercase hex digits.
 
 ### VDP / VRAM
 
-- `void msx_wrtvrm(uint16_t addr, uint8_t val)` — Write one byte to VRAM address `addr`.
-- `void msx_vdp_poke(uint16_t addr, uint8_t val)` — Write one byte through direct 16-bit V9938/V9958 R#14 banking. Use this for addresses above the BIOS 14-bit VRAM range and in SCREEN 5+ code where 14-bit wrapping would be incorrect.
-- `void msx_vdp_fill16(uint16_t addr, uint16_t len, uint8_t val)` — Fill `len` bytes through direct 16-bit V9938/V9958 R#14 banking. This library routine is implemented in `crt0.c`.
-- `uint8_t msx_rdvrm(uint16_t addr)` — Read one byte from VRAM address `addr`.
-- `void msx_filvrm(uint16_t addr, uint16_t len, uint8_t val)` — Fill `len` VRAM bytes starting at BIOS-compatible 14-bit address `addr` with `val`.
-- `void msx_ldirvm(uint16_t vram_dst, const void *src, uint16_t len)` — Copy `len` bytes from RAM/ROM `src` to VRAM `vram_dst`.
-- `void msx_wrtvdp(uint8_t reg, uint8_t val)` — Write value to VDP register `reg`.
+- `void bios_wrtvrm(uint16_t addr, uint8_t val)` — Write one byte to VRAM address `addr`.
+- `void vdp_poke(uint16_t addr, uint8_t val)` — Write one byte through direct 16-bit V9938/V9958 R#14 banking. Use this for addresses above the BIOS 14-bit VRAM range and in SCREEN 5+ code where 14-bit wrapping would be incorrect.
+- `void vdp_fill16(uint16_t addr, uint16_t len, uint8_t val)` — Fill `len` bytes through direct 16-bit V9938/V9958 R#14 banking. This library routine is implemented in `crt0.c`.
+- `uint8_t bios_rdvrm(uint16_t addr)` — Read one byte from VRAM address `addr`.
+- `void bios_filvrm(uint16_t addr, uint16_t len, uint8_t val)` — Fill `len` VRAM bytes starting at BIOS-compatible 14-bit address `addr` with `val`.
+- `void bios_ldirvm(uint16_t vram_dst, const void *src, uint16_t len)` — Copy `len` bytes from RAM/ROM `src` to VRAM `vram_dst`.
+- `void bios_wrtvdp(uint8_t reg, uint8_t val)` — Write value to VDP register `reg`.
 
 Fixed-call examples:
 
 ```c
-msx_vdp_poke(VRAM_SPR_ATTR + 1, x);
-msx_vdp_fill16(VRAM_SPR_COL, 512, 0x00);
-msx_wrtvdp(25, 0x02);
+vdp_poke(VRAM_SPR_ATTR + 1, x);
+vdp_fill16(VRAM_SPR_COL, 512, 0x00);
+bios_wrtvdp(25, 0x02);
 ```
 
 ### Sound (AY-3-8910 PSG) & Timing
@@ -62,19 +62,19 @@ msx_wrtvdp(25, 0x02);
 - `MsxVblankFn` — Callback signature `typedef void (*MsxVblankFn)(void);` accepted by `msx_vblank_set()`.
 - `void msx_vblank_set(MsxVblankFn fn)` — Hook MSX BIOS `H.TIMI` (`0xFD9F`) to invoke a C function or Z80 assembly routine (`__naked` / external label ending in `RET`) on every VBLANK interrupt. All main registers (`AF`, `BC`, `DE`, `HL`, `IX`, `IY`) are saved and restored around the callback, and the original `H.TIMI` hook is chained automatically. Passing `NULL` uninstalls the hook.
 - `void msx_vblank_clear(void)` — Uninstall the VBLANK hook and restore the original 5-byte `H.TIMI` hook.
-- `void msx_beep(void)` — Play standard MSX BIOS beep.
-- `void msx_gicini(void)` — Initialize the AY-3-8910 PSG chip.
-- `void msx_wrtpsg(uint8_t reg, uint8_t val)` — Write `val` to PSG register `0`–`15`.
-- `uint8_t msx_rdpsg(uint8_t reg)` — Read PSG register `0`–`15`.
+- `void bios_beep(void)` — Play standard MSX BIOS beep.
+- `void bios_gicini(void)` — Initialize the AY-3-8910 PSG chip.
+- `void bios_wrtpsg(uint8_t reg, uint8_t val)` — Write `val` to PSG register `0`–`15`.
+- `uint8_t bios_rdpsg(uint8_t reg)` — Read PSG register `0`–`15`.
 
 ### Input
 
-- `uint8_t msx_gtstck(uint8_t id)` — Read direction (`0` = cursor keys, `1` = joystick 1, `2` = joystick 2).
-- `uint8_t msx_gttrig(uint8_t id)` — Read trigger (`0` = Space key, `1`–`4` = joystick buttons).
-- `char msx_chget(void)` — Block until a key is pressed and return its ASCII code.
-- `uint8_t msx_chsns(void)` — Non-blocking check returning `1` if a key is waiting, `0` otherwise.
-- `uint8_t msx_snsmat(uint8_t row)` — Read raw keyboard matrix row.
-- `void msx_kilbuf(void)` — Clear the BIOS keyboard buffer.
+- `uint8_t bios_gtstck(uint8_t id)` — Read direction (`0` = cursor keys, `1` = joystick 1, `2` = joystick 2).
+- `uint8_t bios_gttrig(uint8_t id)` — Read trigger (`0` = Space key, `1`–`4` = joystick buttons).
+- `char bios_chget(void)` — Block until a key is pressed and return its ASCII code.
+- `uint8_t bios_chsns(void)` — Non-blocking check returning `1` if a key is waiting, `0` otherwise.
+- `uint8_t bios_snsmat(uint8_t row)` — Read raw keyboard matrix row.
+- `void bios_kilbuf(void)` — Clear the BIOS keyboard buffer.
 
 ### Sprites (TMS9918A Hardware Planes 0–31)
 

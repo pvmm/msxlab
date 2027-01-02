@@ -627,7 +627,7 @@ const C_COMPLETIONS: Completion[] = [
   { label: '#include <stdbool.h>', type: 'keyword', detail: 'header', info: 'Boolean type (bool, true, false)' },
   { label: '#include <string.h>', type: 'keyword', detail: 'header', info: 'Memory & string utilities (memcpy, memset, strlen...)' },
   snippetCompletion(
-    '#include <stdint.h>\n#include "msx.h"\n\nvoid main(void) {\n    msx_chgmod(1);\n    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);\n    msx_cls();\n    msx_posit(6, 10);\n    msx_print("${HELLO MSX!}");\n    while (1) {\n        msx_wait_vblank();\n    }\n}',
+    '#include <stdint.h>\n#include "msx.h"\n\nvoid main(void) {\n    bios_chgmod(1);\n    bios_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);\n    bios_cls();\n    bios_posit(6, 10);\n    msx_print("${HELLO MSX!}");\n    while (1) {\n        msx_wait_vblank();\n    }\n}',
     {
       label: 'msx-main',
       type: 'snippet',

@@ -21,7 +21,7 @@
 #define MSX_GRAY        14
 #define MSX_WHITE       15
 
-/* Joystick directions from msx_gtstck() */
+/* Joystick directions from bios_gtstck() */
 #define STICK_CENTER    0
 #define STICK_UP        1
 #define STICK_UP_RIGHT  2
@@ -56,11 +56,11 @@
 #define VRAM_GRP_SPR_PAT    0x3800
 
 /* Screen & text */
-void msx_chgmod(uint8_t mode);
-void msx_color(uint8_t fg, uint8_t bg, uint8_t bd);
-void msx_cls(void);
-void msx_chput(char c);
-void msx_posit(uint8_t x, uint8_t y);
+void bios_chgmod(uint8_t mode);
+void bios_color(uint8_t fg, uint8_t bg, uint8_t bd);
+void bios_cls(void);
+void bios_chput(char c);
+void bios_posit(uint8_t x, uint8_t y);
 void msx_print(const char *s);
 void msx_print_u16(uint16_t n);
 void msx_print_hex8(uint8_t v);
@@ -72,27 +72,27 @@ uint8_t msx_machine(void);
 void msx_wait_vblank(void);
 void msx_vblank_set(MsxVblankFn fn);   /* Call C or Z80 asm routine on VBLANK (NULL clears) */
 void msx_vblank_clear(void);           /* Restore original BIOS H.TIMI hook */
-void msx_beep(void);
-void msx_gicini(void);
-void msx_wrtpsg(uint8_t reg, uint8_t val);
-uint8_t msx_rdpsg(uint8_t reg);
+void bios_beep(void);
+void bios_gicini(void);
+void bios_wrtpsg(uint8_t reg, uint8_t val);
+uint8_t bios_rdpsg(uint8_t reg);
 
 /* Input */
-uint8_t msx_gtstck(uint8_t id);
-uint8_t msx_gttrig(uint8_t id);
-char msx_chget(void);
-uint8_t msx_chsns(void);
-uint8_t msx_snsmat(uint8_t row);
-void msx_kilbuf(void);
+uint8_t bios_gtstck(uint8_t id);
+uint8_t bios_gttrig(uint8_t id);
+char bios_chget(void);
+uint8_t bios_chsns(void);
+uint8_t bios_snsmat(uint8_t row);
+void bios_kilbuf(void);
 
 /* VDP / VRAM */
-void msx_wrtvrm(uint16_t addr, uint8_t val);
-void msx_vdp_poke(uint16_t addr, uint8_t val);
-void msx_vdp_fill16(uint16_t addr, uint16_t len, uint8_t val);
-uint8_t msx_rdvrm(uint16_t addr);
-void msx_filvrm(uint16_t addr, uint16_t len, uint8_t val);
-void msx_ldirvm(uint16_t vram_dst, const void *src, uint16_t len);
-void msx_wrtvdp(uint8_t reg, uint8_t val);
+void bios_wrtvrm(uint16_t addr, uint8_t val);
+void vdp_poke(uint16_t addr, uint8_t val);
+void vdp_fill16(uint16_t addr, uint16_t len, uint8_t val);
+uint8_t bios_rdvrm(uint16_t addr);
+void bios_filvrm(uint16_t addr, uint16_t len, uint8_t val);
+void bios_ldirvm(uint16_t vram_dst, const void *src, uint16_t len);
+void bios_wrtvdp(uint8_t reg, uint8_t val);
 
 /* Sprites (TMS9918A hardware planes 0-31) */
 void msx_sprite_clear(void);

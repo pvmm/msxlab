@@ -26,7 +26,7 @@ MSXLab is a single-page React + TypeScript application designed to run staticall
 ## SDCC Compiler & Profiles (`src/emulator/sdcc/` & `public/sdcc/`)
 
 - Toolchains are stored under `public/sdcc/<version>/` with a `manifest.json` and registered in `public/sdcc/toolchains.json` so multiple SDCC versions can coexist side by side.
-- `src/emulator/sdcc/` splits the pipeline into `types.ts`, `profiles.ts`, `sdk.ts` (imports `docs/sdk/msx.h` and `docs/sdk/crt0.s` via `?raw`), `toolchain.ts`, `romLinker.ts`, `pruner.ts`, and `compiler.ts`.
+- `src/emulator/sdcc/` splits the pipeline into `types.ts`, `profiles.ts`, `sdk.ts` (imports `docs/sdk/msx.h`, `docs/sdk/crt0.c`, and `docs/sdk/crt0.s` via `?raw`), `toolchain.ts`, `romLinker.ts`, `pruner.ts`, and `compiler.ts`.
 - See [`docs/sdcc-toolchains-and-profiles.md`](./sdcc-toolchains-and-profiles.md) for adding profiles and upgrading SDCC.
 
 ## Local Persistence & URL Sharing (`src/utils/storage.ts`)

@@ -369,39 +369,39 @@ static const char *BANNER = "MSXLAB C CARTRIDGE";
 static uint16_t frame_count = 0;
 
 void main(void) {
-    msx_chgmod(1);
-    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
-    msx_cls();
+    bios_chgmod(1);
+    bios_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    bios_cls();
 
-    msx_posit(7, 4);
+    bios_posit(7, 4);
     msx_print(BANNER);
 
-    msx_posit(7, 6);
+    bios_posit(7, 6);
     msx_print("COMPILED WITH SDCC");
 
-    msx_posit(7, 8);
+    bios_posit(7, 8);
     msx_print("100% IN-BROWSER WASM");
 
-    msx_posit(5, 13);
+    bios_posit(5, 13);
     msx_print("FRAMES:");
 
-    msx_posit(5, 16);
+    bios_posit(5, 16);
     msx_print("PRESS SPACE FOR BEEP");
 
-    msx_beep();
+    bios_beep();
 
     while (1) {
         msx_wait_vblank();
         frame_count++;
 
         if ((frame_count & 7) == 0) {
-            msx_posit(13, 13);
+            bios_posit(13, 13);
             msx_print_u16(frame_count);
             msx_print("   ");
         }
 
-        if (msx_gttrig(0)) {
-            msx_beep();
+        if (bios_gttrig(0)) {
+            bios_beep();
         }
     }
 }`,
@@ -423,14 +423,14 @@ void main(void) {
     GameState game;
     uint8_t alive;
 
-    msx_chgmod(1);
-    msx_color(MSX_WHITE, MSX_BLACK, MSX_BLACK);
-    msx_gicini();
+    bios_chgmod(1);
+    bios_color(MSX_WHITE, MSX_BLACK, MSX_BLACK);
+    bios_gicini();
 
     while (1) {
-        msx_cls();
+        bios_cls();
         game_init(&game);
-        msx_beep();
+        bios_beep();
         alive = 1;
 
         while (alive) {
@@ -439,16 +439,16 @@ void main(void) {
         }
 
         play_tick(0, 0);
-        msx_beep();
-        msx_posit(11, 11);
+        bios_beep();
+        bios_posit(11, 11);
         msx_print("GAME OVER");
-        msx_posit(7, 13);
+        bios_posit(7, 13);
         msx_print("PRESS SPACE KEY");
 
-        while (!msx_gttrig(0)) {
+        while (!bios_gttrig(0)) {
             msx_wait_vblank();
         }
-        while (msx_gttrig(0)) {
+        while (bios_gttrig(0)) {
             msx_wait_vblank();
         }
     }
@@ -465,14 +465,14 @@ void main(void) {
     GameState game;
     uint8_t alive;
 
-    msx_chgmod(1);
-    msx_color(MSX_WHITE, MSX_BLACK, MSX_BLACK);
-    msx_gicini();
+    bios_chgmod(1);
+    bios_color(MSX_WHITE, MSX_BLACK, MSX_BLACK);
+    bios_gicini();
 
     while (1) {
-        msx_cls();
+        bios_cls();
         game_init(&game);
-        msx_beep();
+        bios_beep();
         alive = 1;
 
         while (alive) {
@@ -481,16 +481,16 @@ void main(void) {
         }
 
         play_tick(0, 0);
-        msx_beep();
-        msx_posit(11, 11);
+        bios_beep();
+        bios_posit(11, 11);
         msx_print("GAME OVER");
-        msx_posit(7, 13);
+        bios_posit(7, 13);
         msx_print("PRESS SPACE KEY");
 
-        while (!msx_gttrig(0)) {
+        while (!bios_gttrig(0)) {
             msx_wait_vblank();
         }
-        while (msx_gttrig(0)) {
+        while (bios_gttrig(0)) {
             msx_wait_vblank();
         }
     }
@@ -539,7 +539,7 @@ static uint8_t next_rand(void) {
 }
 
 static void put_tile(uint8_t x, uint8_t y, uint8_t ch) {
-    msx_wrtvrm(NAMETABLE + (uint16_t)y * FIELD_W + x, ch);
+    bios_wrtvrm(NAMETABLE + (uint16_t)y * FIELD_W + x, ch);
 }
 
 void game_init(GameState *g) {
@@ -560,7 +560,7 @@ uint8_t game_step(GameState *g) {
     g->tick++;
     put_tile(g->px, 21, ' ');
 
-    dir = msx_gtstck(0);
+    dir = bios_gtstck(0);
     if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
         if (g->px > 1) g->px--;
     } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
@@ -585,7 +585,7 @@ uint8_t game_step(GameState *g) {
                 alive = 0;
             }
         }
-        msx_posit(2, 1);
+        bios_posit(2, 1);
         msx_print("SCORE ");
         msx_print_u16(g->score);
     }
@@ -613,10 +613,10 @@ void play_tick(uint8_t period, uint8_t vol);
 #include "audio.h"
 
 void play_tick(uint8_t period, uint8_t vol) {
-    msx_wrtpsg(0, period);
-    msx_wrtpsg(1, 0);
-    msx_wrtpsg(7, 0x3E);
-    msx_wrtpsg(8, vol);
+    bios_wrtpsg(0, period);
+    bios_wrtpsg(1, 0);
+    bios_wrtpsg(7, 0x3E);
+    bios_wrtpsg(8, vol);
 }
 `,
       },
@@ -674,10 +674,10 @@ static const uint8_t pat_hazard[32] = {
 };
 
 static void beep_tone(uint8_t period, uint8_t vol) {
-    msx_wrtpsg(0, period);
-    msx_wrtpsg(1, 0);
-    msx_wrtpsg(7, 0x3E);
-    msx_wrtpsg(8, vol);
+    bios_wrtpsg(0, period);
+    bios_wrtpsg(1, 0);
+    bios_wrtpsg(7, 0x3E);
+    bios_wrtpsg(8, vol);
 }
 
 static void draw_arena(void) {
@@ -686,17 +686,17 @@ static void draw_arena(void) {
     msx_tile_color_group(TILE_BORDER >> 3, MSX_CYAN, MSX_DARK_BLUE);
 
     for (x = 0; x < 32; x++) {
-        msx_wrtvrm(NAMETABLE + 2 * 32 + x, TILE_BORDER);
-        msx_wrtvrm(NAMETABLE + 23 * 32 + x, TILE_BORDER);
+        bios_wrtvrm(NAMETABLE + 2 * 32 + x, TILE_BORDER);
+        bios_wrtvrm(NAMETABLE + 23 * 32 + x, TILE_BORDER);
     }
     for (y = 2; y < 24; y++) {
-        msx_wrtvrm(NAMETABLE + (uint16_t)y * 32, TILE_BORDER);
-        msx_wrtvrm(NAMETABLE + (uint16_t)y * 32 + 31, TILE_BORDER);
+        bios_wrtvrm(NAMETABLE + (uint16_t)y * 32, TILE_BORDER);
+        bios_wrtvrm(NAMETABLE + (uint16_t)y * 32 + 31, TILE_BORDER);
     }
 }
 
 static void show_hit(const Entity *e) {
-    msx_posit(1, 2);
+    bios_posit(1, 2);
     if (e->kind == KIND_GEM) {
         msx_print("HIT:GEM  P");
     } else {
@@ -705,7 +705,7 @@ static void show_hit(const Entity *e) {
     msx_print_u16(e->plane);
     msx_print(" (");
     msx_print_u16(e->x);
-    msx_chput(',');
+    bios_chput(',');
     msx_print_u16(e->y);
     msx_print(")   ");
 }
@@ -725,10 +725,10 @@ void main(void) {
         { 152, 76, -1, -1, KIND_HAZARD, 4 }
     };
 
-    msx_chgmod(1);
-    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
-    msx_cls();
-    msx_gicini();
+    bios_chgmod(1);
+    bios_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    bios_cls();
+    bios_gicini();
     draw_arena();
 
     msx_sprite_clear();
@@ -737,9 +737,9 @@ void main(void) {
     msx_sprite_pattern(1, pat_gem);
     msx_sprite_pattern(2, pat_hazard);
 
-    msx_posit(1, 1);
+    bios_posit(1, 1);
     msx_print("SCORE 0      5S:-  ");
-    msx_posit(1, 2);
+    bios_posit(1, 2);
     msx_print("HIT:NONE           ");
 
     while (1) {
@@ -750,7 +750,7 @@ void main(void) {
             if (sfx_timer == 0) beep_tone(0, 0);
         }
 
-        dir = msx_gtstck(0);
+        dir = bios_gtstck(0);
         if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
             if (px > 10) px -= 2;
         } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
@@ -783,7 +783,7 @@ void main(void) {
                     sfx_timer = 8;
                     e->x = (uint8_t)(24 + ((e->x + 97) % 192));
                     e->y = (uint8_t)(36 + ((e->y + 53) % 120));
-                    msx_posit(7, 1);
+                    bios_posit(7, 1);
                     msx_print_u16(score);
                     msx_print("   ");
                 }
@@ -819,7 +819,7 @@ void main(void) {
         fifth = msx_sprite_fifth();
         if (fifth != last_fifth) {
             last_fifth = fifth;
-            msx_posit(17, 1);
+            bios_posit(17, 1);
             if (fifth == SPRITE_NONE) {
                 msx_print("-  ");
             } else {
@@ -959,25 +959,25 @@ void main(void) {
     uint8_t tx = 124, ty = 102;
     uint8_t dir, row3, row4, hit, last_hit = 0xFF;
 
-    msx_chgmod(1);
-    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
-    msx_cls();
+    bios_chgmod(1);
+    bios_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    bios_cls();
 
     msx_sprite_clear();
     msx_sprite_mode(SPRITE_16X16);
     msx_sprite_pattern(0, pat_player);
     msx_sprite_pattern(1, pat_target);
 
-    msx_posit(2, 1);
+    bios_posit(2, 1);
     msx_print("RASTER COLLISION (H.TIMI)");
-    msx_posit(2, 2);
+    bios_posit(2, 2);
     msx_print("ARROWS / IJKL  HIT:---");
 
     /* Y-coordinate ruler so you can read the split line height */
-    msx_posit(1, 6);  msx_print("40");
-    msx_posit(1, 11); msx_print("80");
-    msx_posit(1, 16); msx_print("120");
-    msx_posit(1, 21); msx_print("160");
+    bios_posit(1, 6);  msx_print("40");
+    bios_posit(1, 11); msx_print("80");
+    bios_posit(1, 16); msx_print("120");
+    bios_posit(1, 21); msx_print("160");
 
     /* Install H.TIMI hook to restore normal border color every VBLANK */
     msx_vblank_set(on_vblank_restore_border);
@@ -994,12 +994,12 @@ void main(void) {
         /* 3. Back inside VBLANK: update HUD & read both control sets */
         if (hit != last_hit) {
             last_hit = hit;
-            msx_posit(21, 2);
+            bios_posit(21, 2);
             msx_print(hit ? "YES" : "NO ");
         }
 
         /* Sprite 0: Arrow keys */
-        dir = msx_gtstck(0);
+        dir = bios_gtstck(0);
         if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
             if (px > 16) px -= 2;
         } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
@@ -1012,8 +1012,8 @@ void main(void) {
         }
 
         /* Sprite 1: I/J/K/L (MSX keyboard matrix: active-low bits) */
-        row3 = msx_snsmat(3);   /* bit 7 = J (left), bit 6 = I (up) */
-        row4 = msx_snsmat(4);   /* bit 1 = L (right), bit 0 = K (down) */
+        row3 = bios_snsmat(3);   /* bit 7 = J (left), bit 6 = I (up) */
+        row4 = bios_snsmat(4);   /* bit 1 = L (right), bit 0 = K (down) */
         if (!(row3 & 0x80) && tx > 16)  tx -= 2;   /* J */
         if (!(row4 & 0x02) && tx < 224) tx += 2;   /* L */
         if (!(row3 & 0x40) && ty > 32)  ty -= 2;   /* I */
@@ -1043,7 +1043,7 @@ static const uint16_t arp_notes[4] = { 428, 340, 286, 214 };
 
 /* Helper to restore VDP R#7 border/backdrop color directly */
 static void set_border(uint8_t color) {
-    msx_wrtvdp(7, (uint8_t)(((uint8_t)MSX_WHITE << 4) | (color & 0x0F)));
+    bios_wrtvdp(7, (uint8_t)(((uint8_t)MSX_WHITE << 4) | (color & 0x0F)));
 }
 
 /*
@@ -1056,10 +1056,10 @@ static void vblank_c_handler(void) {
     if ((f & 0x0F) == 0) {
         uint16_t p = arp_notes[note_idx & 0x03];
         note_idx++;
-        msx_wrtpsg(0, (uint8_t)(p & 0xFF));
-        msx_wrtpsg(1, (uint8_t)(p >> 8));
-        msx_wrtpsg(7, 0x3E);    /* Enable tone A only */
-        msx_wrtpsg(8, 10);      /* Volume 10 */
+        bios_wrtpsg(0, (uint8_t)(p & 0xFF));
+        bios_wrtpsg(1, (uint8_t)(p >> 8));
+        bios_wrtpsg(7, 0x3E);    /* Enable tone A only */
+        bios_wrtpsg(8, 10);      /* Volume 10 */
     }
 }
 
@@ -1100,7 +1100,7 @@ __endasm;
 }
 
 static void show_mode(uint8_t mode) {
-    msx_posit(8, 7);
+    bios_posit(8, 7);
     if (mode == 1) {
         msx_print("C CALLBACK   ");
     } else if (mode == 2) {
@@ -1114,25 +1114,25 @@ void main(void) {
     uint8_t active_mode = 1;
     uint16_t main_loops = 0;
 
-    msx_chgmod(1);
-    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
-    msx_cls();
-    msx_gicini();
+    bios_chgmod(1);
+    bios_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    bios_cls();
+    bios_gicini();
 
-    msx_posit(4, 2);
+    bios_posit(4, 2);
     msx_print("H.TIMI VBLANK HOOK DEMO");
-    msx_posit(2, 4);
+    bios_posit(2, 4);
     msx_print("1:C  2:ASM  0/SPACE:OFF");
 
-    msx_posit(2, 7);
+    bios_posit(2, 7);
     msx_print("MODE: ");
-    msx_posit(2, 10);
+    bios_posit(2, 10);
     msx_print("MAIN LOOPS: ");
-    msx_posit(2, 12);
+    bios_posit(2, 12);
     msx_print("C FRAMES  : ");
-    msx_posit(2, 14);
+    bios_posit(2, 14);
     msx_print("ASM FRAMES: ");
-    msx_posit(2, 16);
+    bios_posit(2, 16);
     msx_print("BORDER COL: ");
 
     show_mode(active_mode);
@@ -1140,8 +1140,8 @@ void main(void) {
 
     while (1) {
         /* Switch or disable H.TIMI handler on key press */
-        if (msx_chsns()) {
-            char ch = msx_chget();
+        if (bios_chsns()) {
+            char ch = bios_chget();
             if (ch == '1') {
                 active_mode = 1;
                 border_col = MSX_DARK_BLUE;
@@ -1150,13 +1150,13 @@ void main(void) {
                 show_mode(active_mode);
             } else if (ch == '2') {
                 active_mode = 2;
-                msx_wrtpsg(8, 0);   /* Mute tone from C handler */
+                bios_wrtpsg(8, 0);   /* Mute tone from C handler */
                 msx_vblank_set(vblank_asm_handler);
                 show_mode(active_mode);
             } else if (ch == '0' || ch == ' ') {
                 active_mode = 0;
                 msx_vblank_clear(); /* Restores original 5-byte H.TIMI */
-                msx_wrtpsg(8, 0);
+                bios_wrtpsg(8, 0);
                 border_col = MSX_DARK_BLUE;
                 set_border(border_col);
                 show_mode(active_mode);
@@ -1167,19 +1167,19 @@ void main(void) {
         main_loops++;
 
         /* Safe to print to VRAM from main() outside the interrupt handler */
-        msx_posit(14, 10);
+        bios_posit(14, 10);
         msx_print_u16(main_loops);
         msx_print("   ");
 
-        msx_posit(14, 12);
+        bios_posit(14, 12);
         msx_print_u16(c_frames);
         msx_print("   ");
 
-        msx_posit(14, 14);
+        bios_posit(14, 14);
         msx_print_u16(asm_frames);
         msx_print("   ");
 
-        msx_posit(14, 16);
+        bios_posit(14, 16);
         msx_print_u16(border_col);
         msx_print("   ");
     }
@@ -1511,7 +1511,7 @@ static void draw_scene(void) {
             }
         }
 
-        msx_ldirvm((uint16_t)(y * SCREEN_BYTES), line_buf, SCREEN_BYTES);
+        bios_ldirvm((uint16_t)(y * SCREEN_BYTES), line_buf, SCREEN_BYTES);
     }
 
     /* Straight perspective road centered at x = 128 (y = 96..211) */
@@ -1544,7 +1544,7 @@ static void draw_scene(void) {
             put_px((uint8_t)x, col);
         }
 
-        msx_ldirvm((uint16_t)((uint16_t)(SKY_LINES + d) * SCREEN_BYTES), line_buf, SCREEN_BYTES);
+        bios_ldirvm((uint16_t)((uint16_t)(SKY_LINES + d) * SCREEN_BYTES), line_buf, SCREEN_BYTES);
     }
 }
 
@@ -1620,27 +1620,27 @@ static void init_car_sprite(void) {
     uint8_t p;
     msx_sprite_mode(SPRITE_16X16_MAG);
     /* Clear all Sprite Mode 2 VRAM tables cleanly across 64KB address space */
-    msx_vdp_fill16(VRAM_SPR_COL,  512, 0x00);
-    msx_vdp_fill16(VRAM_SPR_PAT, 2048, 0x00);
-    msx_vdp_fill16(VRAM_SPR_ATTR, 128, 0x00);
+    vdp_fill16(VRAM_SPR_COL,  512, 0x00);
+    vdp_fill16(VRAM_SPR_PAT, 2048, 0x00);
+    vdp_fill16(VRAM_SPR_ATTR, 128, 0x00);
     /* Planes 2..5 use 0xD4 (hidden when idle); planes 6..31 terminate at Y=0xD8 */
     for (p = 2; p < 2 + NUM_TRAFFIC; p++) {
-        msx_vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD4);
+        vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD4);
     }
     for (p = 2 + NUM_TRAFFIC; p < 32; p++) {
-        msx_vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD8);
+        vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD8);
     }
 
-    msx_ldirvm(VRAM_SPR_PAT,       car_body_pat, 32);
-    msx_ldirvm(VRAM_SPR_PAT + 32,  car_trim_pat, 32);
-    msx_ldirvm(VRAM_SPR_PAT + 64,  mini_far_pat, 32);
-    msx_ldirvm(VRAM_SPR_PAT + 96,  mini_mid_pat, 32);
-    msx_ldirvm(VRAM_SPR_PAT + 128, mini_near_pat, 32);
+    bios_ldirvm(VRAM_SPR_PAT,       car_body_pat, 32);
+    bios_ldirvm(VRAM_SPR_PAT + 32,  car_trim_pat, 32);
+    bios_ldirvm(VRAM_SPR_PAT + 64,  mini_far_pat, 32);
+    bios_ldirvm(VRAM_SPR_PAT + 96,  mini_mid_pat, 32);
+    bios_ldirvm(VRAM_SPR_PAT + 128, mini_near_pat, 32);
 
-    msx_ldirvm(VRAM_SPR_COL,      car_trim_col, 16);
-    msx_ldirvm(VRAM_SPR_COL + 16, car_body_col, 16);
+    bios_ldirvm(VRAM_SPR_COL,      car_trim_col, 16);
+    bios_ldirvm(VRAM_SPR_COL + 16, car_body_col, 16);
     for (p = 0; p < NUM_TRAFFIC; p++) {
-        msx_ldirvm((uint16_t)(VRAM_SPR_COL + (uint16_t)(p + 2) * 16), traffic_col[p], 16);
+        bios_ldirvm((uint16_t)(VRAM_SPR_COL + (uint16_t)(p + 2) * 16), traffic_col[p], 16);
         tr_active[p] = 0;
         tr_wait[p] = (uint8_t)(4 + p * 18);
         traffic_sat[p * 4]     = 0xD4;
@@ -1652,12 +1652,12 @@ static void init_car_sprite(void) {
     /* Plane 0 = trim overlay, plane 1 = red body (planes 2..5 = passing cars) */
     sat[0] = 171; sat[1] = 112; sat[2] = 4; sat[3] = 0;
     sat[4] = 171; sat[5] = 112; sat[6] = 0; sat[7] = 0;
-    msx_ldirvm(VRAM_SPR_ATTR, sat, 8);
+    bios_ldirvm(VRAM_SPR_ATTR, sat, 8);
 }
 
 static void move_car(uint8_t x) {
-    msx_vdp_poke(VRAM_SPR_ATTR + 1, x);
-    msx_vdp_poke(VRAM_SPR_ATTR + 5, x);
+    vdp_poke(VRAM_SPR_ATTR + 1, x);
+    vdp_poke(VRAM_SPR_ATTR + 5, x);
 }
 
 /* Fast signed (curve * w) >> 7 helper in Z80 asm (avoids __mulint overhead) */
@@ -1768,7 +1768,7 @@ static void update_traffic(int8_t curve) {
             }
         }
     }
-    msx_ldirvm(VRAM_SPR_ATTR + 8, traffic_sat, NUM_TRAFFIC * 4);
+    bios_ldirvm(VRAM_SPR_ATTR + 8, traffic_sat, NUM_TRAFFIC * 4);
 }
 
 /*
@@ -1940,12 +1940,12 @@ void main(void) {
 
     /* MSX Main ROM 0x002D: 0=MSX1, 1=MSX2, 2=MSX2+, 3=turbo R */
     if (msx_machine() < 2) {
-        msx_chgmod(1);
-        msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
-        msx_cls();
-        msx_posit(3, 10);
+        bios_chgmod(1);
+        bios_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+        bios_cls();
+        bios_posit(3, 10);
         msx_print("MSX2+ OR TURBO R REQUIRED!");
-        msx_posit(3, 12);
+        bios_posit(3, 12);
         msx_print("SELECT MSX2+ IN WEBMSX.");
         while (1) {
             msx_wait_vblank();
@@ -1969,17 +1969,17 @@ void main(void) {
     }
     road_ptr = road_lut[CURVE_STEPS];
 
-    msx_chgmod(5);              /* SCREEN 5: 256x212, 16 colors */
-    msx_color(12, 0, 0);        /* Black border (R#7 = 0) */
+    bios_chgmod(5);              /* SCREEN 5: 256x212, 16 colors */
+    bios_color(12, 0, 0);        /* Black border (R#7 = 0) */
     init_palette();
 
     /* Enable V9958 left 8-pixel mask (R#25 bit 1 = MSK) */
-    msx_wrtvdp(25, 0x02);
+    bios_wrtvdp(25, 0x02);
     *(volatile uint8_t *)0xFFFA = 0x02; /* RG25SAV mirror */
 
     /* Configure horizon scanline latch at y = 94 (with R#23 vertical scroll = 0) */
-    msx_wrtvdp(23, 0);
-    msx_wrtvdp(19, 94);
+    bios_wrtvdp(23, 0);
+    bios_wrtvdp(19, 94);
 
     draw_scene();
     init_car_sprite();
@@ -1994,9 +1994,9 @@ void main(void) {
          * Do NOT call msx_wait_vblank() here or we would skip every other frame.
          */
         /* Read arrow keys (0), Joystick 1 (1), or Joystick 2 (2) */
-        dir = msx_gtstck(0);
-        if (dir == STICK_CENTER) dir = msx_gtstck(1);
-        if (dir == STICK_CENTER) dir = msx_gtstck(2);
+        dir = bios_gtstck(0);
+        if (dir == STICK_CENTER) dir = bios_gtstck(1);
+        if (dir == STICK_CENTER) dir = bios_gtstck(2);
         if (dir == STICK_LEFT || dir == STICK_UP_LEFT || dir == STICK_DN_LEFT) {
             if (curve_fp > -(CURVE_STEPS * 2)) curve_fp -= 2;
         } else if (dir == STICK_RIGHT || dir == STICK_UP_RIGHT || dir == STICK_DN_RIGHT) {
@@ -2196,43 +2196,43 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     mode: 'asm',
   },
   {
-    name: 'msx_chgmod / msx_color',
-    syntax: 'msx_chgmod(mode); msx_color(fg, bg, bd);',
+    name: 'bios_chgmod / bios_color',
+    syntax: 'bios_chgmod(mode); bios_color(fg, bg, bd);',
     category: 'C (msx.h)',
     description: 'Switches MSX video mode (0–3) and sets foreground, background, and border colors.',
-    snippet: 'msx_chgmod(1);\nmsx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);\nmsx_cls();',
+    snippet: 'bios_chgmod(1);\nbios_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);\nbios_cls();',
     mode: 'c',
   },
   {
-    name: 'msx_posit / msx_print',
-    syntax: 'msx_posit(x, y); msx_print(str);',
+    name: 'bios_posit / msx_print',
+    syntax: 'bios_posit(x, y); msx_print(str);',
     category: 'C (msx.h)',
     description: 'Positions text cursor (1-based) and prints a null-terminated string via BIOS CHPUT.',
-    snippet: 'msx_posit(8, 10);\nmsx_print("HELLO MSX!");',
+    snippet: 'bios_posit(8, 10);\nmsx_print("HELLO MSX!");',
     mode: 'c',
   },
   {
-    name: 'msx_wrtvrm / msx_vdp_poke / msx_vdp_fill16 / msx_filvrm / msx_wrtvdp',
-    syntax: 'msx_wrtvrm(addr, val); msx_vdp_poke(addr, val); msx_vdp_fill16(addr, len, val); msx_filvrm(addr, len, val); msx_wrtvdp(reg, val);',
+    name: 'bios_wrtvrm / vdp_poke / vdp_fill16 / bios_filvrm / bios_wrtvdp',
+    syntax: 'bios_wrtvrm(addr, val); vdp_poke(addr, val); vdp_fill16(addr, len, val); bios_filvrm(addr, len, val); bios_wrtvdp(reg, val);',
     category: 'C (msx.h)',
     description: 'Writes to VRAM via BIOS or direct 16-bit V9938/V9958 R#14 banking, fills VRAM through either direct 16-bit fill or BIOS fill, and writes VDP registers.',
-    snippet: 'msx_vdp_poke(VRAM_SPR_ATTR + 1, x);\nmsx_vdp_fill16(VRAM_SPR_COL, 512, 0x00);\nmsx_wrtvdp(25, 0x02);',
+    snippet: 'vdp_poke(VRAM_SPR_ATTR + 1, x);\nvdp_fill16(VRAM_SPR_COL, 512, 0x00);\nbios_wrtvdp(25, 0x02);',
     mode: 'c',
   },
   {
-    name: 'msx_wrtpsg / msx_beep',
-    syntax: 'msx_wrtpsg(reg, val);',
+    name: 'bios_wrtpsg / bios_beep',
+    syntax: 'bios_wrtpsg(reg, val);',
     category: 'C (msx.h)',
     description: 'Controls AY-3-8910 PSG sound registers directly from C code.',
-    snippet: 'msx_wrtpsg(0, 120);\nmsx_wrtpsg(7, 0x3E);\nmsx_wrtpsg(8, 10);',
+    snippet: 'bios_wrtpsg(0, 120);\nbios_wrtpsg(7, 0x3E);\nbios_wrtpsg(8, 10);',
     mode: 'c',
   },
   {
-    name: 'msx_gtstck / msx_gttrig',
-    syntax: 'uint8_t d = msx_gtstck(0);',
+    name: 'bios_gtstck / bios_gttrig',
+    syntax: 'uint8_t d = bios_gtstck(0);',
     category: 'C (msx.h)',
     description: 'Reads cursor keys/joystick direction (STICK_*) and trigger button state.',
-    snippet: 'if (msx_gtstck(0) == STICK_RIGHT) {\n    x++;\n}',
+    snippet: 'if (bios_gtstck(0) == STICK_RIGHT) {\n    x++;\n}',
     mode: 'c',
   },
   {
@@ -2288,7 +2288,7 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     syntax: 'msx_box_overlap(x1, y1, w1, h1, x2, y2, w2, h2);',
     category: 'C (msx.h)',
     description: 'Overflow-safe software AABB collision helpers (plus msx_sprite_overlap for square sprites) to identify exact colliding pairs and positions.',
-    snippet: 'if (msx_sprite_overlap(px, py, ex, ey, 16)) {\n    msx_beep();\n}',
+    snippet: 'if (msx_sprite_overlap(px, py, ex, ey, 16)) {\n    bios_beep();\n}',
     mode: 'c',
   },
   {

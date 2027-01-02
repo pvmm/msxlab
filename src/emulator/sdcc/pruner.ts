@@ -9,7 +9,7 @@ export interface PruneResult {
   enabled: boolean;
   prunedUserAsm: string[];
   prunedCrt0Asm: string;
-  /** Exported crt0 runtime symbols kept (e.g. "msx_cls", "msx_print"). */
+  /** Exported crt0 runtime symbols kept (e.g. "bios_cls", "msx_print"). */
   keptCrt0Symbols: string[];
   /** Exported crt0 runtime symbols removed. */
   prunedCrt0Symbols: string[];
@@ -233,8 +233,8 @@ function parseUnit(
 
   let splitIndex = 0;
   if (isCrt0) {
-    // In crt0.s, keep everything before `_msx_cls::` verbatim as the pinned startup preamble.
-    const markerIdx = lines.findIndex((l) => /^\s*_msx_cls::\s*(?:;.*)?$/.test(l));
+    // In crt0.s, keep everything before `_bios_cls::` verbatim as the pinned startup preamble.
+    const markerIdx = lines.findIndex((l) => /^\s*_bios_cls::\s*(?:;.*)?$/.test(l));
     if (markerIdx === -1) {
       return {
         unitIdx,

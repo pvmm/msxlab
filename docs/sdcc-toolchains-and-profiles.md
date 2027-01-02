@@ -20,7 +20,7 @@ src/emulator/sdcc/
 ├── index.ts                  # Public barrel exports
 ├── types.ts                  # Manifest, profile, and compile result types
 ├── profiles.ts               # Build profiles (Compact/Fast/Full/C99) + arg builders
-├── sdk.ts                    # Imports docs/sdk/msx.h & crt0.s via ?raw (single source)
+├── sdk.ts                    # Imports docs/sdk/msx.h, crt0.c & crt0.s via ?raw (single source)
 ├── toolchain.ts              # Registry discovery + per-version WASM/crt0 cache
 ├── romLinker.ts              # Diagnostics, link script builder, .ihx → .rom, .map sizing
 ├── pruner.ts                 # Dead-code, dead-data, and unused crt0.s pruner
@@ -28,10 +28,11 @@ src/emulator/sdcc/
 
 docs/sdk/
 ├── msx.h                     # Single source of truth for browser & exported SDK
+├── crt0.c                    # C runtime library helpers
 └── crt0.s                    # MSX cartridge startup & __sdcccall(1) BIOS wrappers
 ```
 
-Because `src/emulator/sdcc/sdk.ts` imports `docs/sdk/msx.h` and `docs/sdk/crt0.s` using Vite `?raw` imports, editing the SDK automatically updates both the in-browser compiler and the standalone files downloaded for local compilation.
+Because `src/emulator/sdcc/sdk.ts` imports `docs/sdk/msx.h`, `docs/sdk/crt0.c`, and `docs/sdk/crt0.s` using Vite `?raw` imports, editing the SDK automatically updates both the in-browser compiler and the standalone files downloaded for local compilation.
 
 ## Compiler Build Profiles
 

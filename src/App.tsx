@@ -126,10 +126,10 @@ function getStarterTemplate(mode: PenMode): { title: string; code: string } {
 #include "msx.h"
 
 void main(void) {
-    msx_chgmod(1);
-    msx_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
-    msx_cls();
-    msx_posit(8, 10);
+    bios_chgmod(1);
+    bios_color(MSX_WHITE, MSX_DARK_BLUE, MSX_DARK_BLUE);
+    bios_cls();
+    bios_posit(8, 10);
     msx_print("HELLO MSX C!");
 
     while (1) {

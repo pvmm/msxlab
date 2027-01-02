@@ -67,20 +67,20 @@ gsinit:
 ; All MSX BIOS wrappers follow SDCC 4.x __sdcccall(1) ABI.
 ; Functions with stack args must perform callee-cleanup before returning.
 
-_msx_cls::
+_bios_cls::
     push ix
     xor a
     call 0x00C3
     pop ix
     ret
 
-_msx_chgmod::
+_bios_chgmod::
     push ix
     call 0x005F
     pop ix
     ret
 
-_msx_color::
+_bios_color::
     ld (0xF3E9), a
     ld a, l
     ld (0xF3EA), a
@@ -95,13 +95,13 @@ _msx_color::
     inc sp
     jp (hl)
 
-_msx_chput::
+_bios_chput::
     push ix
     call 0x00A2
     pop ix
     ret
 
-_msx_posit::
+_bios_posit::
     ld h, a
     push ix
     call 0x00C6
@@ -179,19 +179,19 @@ msx_div_show:
     call 0x00A2
     ret
 
-_msx_beep::
+_bios_beep::
     push ix
     call 0x00C0
     pop ix
     ret
 
-_msx_gicini::
+_bios_gicini::
     push ix
     call 0x0090
     pop ix
     ret
 
-_msx_wrtpsg::
+_bios_wrtpsg::
     ; A = reg, L = val -> BIOS expects A = reg, E = val
     ld e, l
     push ix
@@ -199,7 +199,7 @@ _msx_wrtpsg::
     pop ix
     ret
 
-_msx_rdpsg::
+_bios_rdpsg::
     push ix
     call 0x0096
     pop ix
@@ -213,25 +213,25 @@ _msx_machine::
     ld a, (0x002D)
     ret
 
-_msx_gtstck::
+_bios_gtstck::
     push ix
     call 0x00D5
     pop ix
     ret
 
-_msx_gttrig::
+_bios_gttrig::
     push ix
     call 0x00D8
     pop ix
     ret
 
-_msx_chget::
+_bios_chget::
     push ix
     call 0x009F
     pop ix
     ret
 
-_msx_chsns::
+_bios_chsns::
     push ix
     call 0x009C
     pop ix
@@ -240,19 +240,19 @@ _msx_chsns::
     inc a
     ret
 
-_msx_snsmat::
+_bios_snsmat::
     push ix
     call 0x0141
     pop ix
     ret
 
-_msx_kilbuf::
+_bios_kilbuf::
     push ix
     call 0x0156
     pop ix
     ret
 
-_msx_wrtvrm::
+_bios_wrtvrm::
     ; HL = addr, (sp+2) = val (1 byte, callee-cleanup)
     ex de, hl
     ld hl, #2
@@ -266,7 +266,7 @@ _msx_wrtvrm::
     inc sp
     jp (hl)
 
-_msx_vdp_poke::
+_vdp_poke::
     ; __sdcccall(1): HL = addr, (sp+2) = val (callee-cleanup)
     ld   a, h
     rlca
@@ -306,13 +306,13 @@ _msx_vdp_poke::
     inc  sp
     jp   (hl)
 
-_msx_rdvrm::
+_bios_rdvrm::
     push ix
     call 0x004A
     pop ix
     ret
 
-_msx_filvrm::
+_bios_filvrm::
     ; HL = addr, DE = len, (sp+2) = val (1 byte, callee-cleanup)
     ld b, d
     ld c, e
@@ -328,7 +328,7 @@ _msx_filvrm::
     inc sp
     jp (hl)
 
-_msx_ldirvm::
+_bios_ldirvm::
     ; HL = vram_dst, DE = ram_src, (sp+2) = len (2 bytes, callee-cleanup)
     push ix
     ld ix, #0
@@ -343,7 +343,7 @@ _msx_ldirvm::
     inc sp
     jp (hl)
 
-_msx_wrtvdp::
+_bios_wrtvdp::
     ; A = reg, L = val -> BIOS expects B = val, C = reg
     ld c, a
     ld b, l

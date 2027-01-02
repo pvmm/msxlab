@@ -1,7 +1,7 @@
 #include "msx.h"
 
 /* Direct V9938/V9958 16-bit VRAM fill via R#14 */
-void msx_vdp_fill16(uint16_t addr, uint16_t len, uint8_t val) __naked {
+void vdp_fill16(uint16_t addr, uint16_t len, uint8_t val) __naked {
 #pragma save
 #pragma disable_warning 85
     (void)addr;
