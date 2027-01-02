@@ -65,3 +65,9 @@ MSXLab is configured for zero-config static hosting on GitHub Pages (both `https
 - [`docs/c-and-msx-h.md`](./docs/c-and-msx-h.md) — Client-side SDCC WebAssembly C toolchain pipeline, ROM memory map, full `msx.h` API reference, and step-by-step instructions for compiling exported `.c` files locally.
 - [`docs/sdcc-toolchains-and-profiles.md`](./docs/sdcc-toolchains-and-profiles.md) — Versioned SDCC directory layout, compiler build profiles, `manifest.json` reference, and step-by-step guide for upgrading SDCC.
 - [`docs/sdk/`](./docs/sdk/) — Standalone `msx.h` and `crt0.s` files (single source of truth for both the browser compiler and local desktop SDCC builds).
+
+## TODO
+
+* [ ] Downloading zip should add msx.h and crt0.c to the package;
+* [ ] Add Makefile to package that expects tools to be in PATH;
+* [ ] Remove screen capture from export button;
