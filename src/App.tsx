@@ -1942,16 +1942,6 @@ export default function App() {
                       <span className="font-mono text-[#6E7A91]">.rom</span>
                     </button>
                   )}
-                  <button
-                    onClick={() => {
-                      handleScreenshot();
-                      setExportOpen(false);
-                    }}
-                    className="flex w-full items-center justify-between px-3 py-1.5 text-left text-xs text-[#CBD3E1] hover:bg-[#1E2433]"
-                  >
-                    <span>Screen capture</span>
-                    <span className="font-mono text-[#6E7A91]">.png</span>
-                  </button>
                 </div>
               )}
             </div>

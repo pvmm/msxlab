@@ -70,4 +70,4 @@ MSXLab is configured for zero-config static hosting on GitHub Pages (both `https
 
 * [x] Downloading zip should add msx.h and crt0.c to the package (also adds crt0.s);
 * [ ] Add Makefile to package that expects tools to be in PATH;
-* [ ] Remove screen capture from export button;
+* [x] Remove screen capture from export button;
