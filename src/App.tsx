@@ -38,7 +38,7 @@ import {
   SDCC_BUILD_PROFILES,
   type SdccToolchainManifest,
 } from './emulator/sdcc';
-import { assembleZ80InWorker, compileMsxCInWorker } from './emulator/compileWorkerClient';
+import { assemblePasmoInWorker, compileMsxCInWorker } from './emulator/compileWorkerClient';
 import {
   ConsoleEntry,
   DockPosition,
@@ -701,7 +701,7 @@ export default function App() {
         compilingRef.current = true;
         setIsCompiling(true);
         try {
-          const result = await assembleZ80InWorker(targetCode);
+          const result = await assemblePasmoInWorker(targetCode);
           if (!result.ok) {
             setErrorLoc(result.errors[0] ? { line: result.errors[0].line } : null);
             result.errors.forEach((er) => pushLog(`Line ${er.line}: ${er.message}`, 'error', er.line));
@@ -1222,7 +1222,7 @@ export default function App() {
     compilingRef.current = true;
     setIsCompiling(true);
     try {
-      const result = await assembleZ80InWorker(code);
+      const result = await assemblePasmoInWorker(code);
       if (!result.ok) {
         setErrorLoc(result.errors[0] ? { line: result.errors[0].line } : null);
         pushLog(`ROM build failed: ${result.errors[0]?.message}`, 'error', result.errors[0]?.line);

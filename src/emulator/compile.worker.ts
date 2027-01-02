@@ -1,5 +1,6 @@
 import { compileMsxCProject, type CCompileOptions, type CCompileResult } from './sdcc';
-import { assembleZ80, type AssembleResult } from './z80';
+import { assemblePasmo } from './pasmo';
+import type { AssembleResult } from './z80';
 import { ProjectFile } from '../types/msx';
 
 export type CompileWorkerRequest =
@@ -13,6 +14,7 @@ export type CompileWorkerRequest =
       id: number;
       kind: 'asm';
       source: string;
+      baseUrl?: string;
     };
 
 export type CompileWorkerResponse =
@@ -41,7 +43,7 @@ workerScope.addEventListener('message', async (event: MessageEvent<CompileWorker
 
   try {
     if (req.kind === 'asm') {
-      const result = assembleZ80(req.source);
+      const result = await assemblePasmo(req.source, req.baseUrl ?? '/');
       post({ id: req.id, type: 'asm-result', result });
       return;
     }

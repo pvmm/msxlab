@@ -8,7 +8,7 @@ Write and run **MSX BASIC**, **Z80 Assembly**, and **C (SDCC)** programs directl
 
 - **Three MSX Languages in One Editor**
   - **MSX BASIC** — Typed directly into the WebMSX BIOS keyboard buffer with automatic line renumbering (`10, 20, 30...`).
-  - **Z80 Assembly** — Built-in Z80 assembler targeting `ORG 0x4000` (`AB` cartridge ROM header) and booting straight into WebMSX.
+  - **Z80 Assembly** — Pasmo Z80 assembler compiled to a WebAssembly executable, targeting `ORG 0x4000` (`AB` cartridge ROM header) and booting straight into WebMSX.
   - **C (SDCC WebAssembly)** — Real client-side C compiler (`mcpp` → `sdcc -mz80` → dead-code/`crt0` pruner → `sdasz80` → `sdld`) with selectable build profiles (`Compact`, `Fast`, `Full / Debug`, `C99`), versioned toolchains (currently SDCC 4.6.0), and `msx.h` BIOS/VDP/PSG library.
 - **Modern CodeMirror 6 Editor**
   - Custom syntax highlighting for MSX BASIC, Z80 Assembly, and C (`msx.h`).

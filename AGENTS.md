@@ -21,7 +21,8 @@ Guidelines and technical invariants for coding agents and contributors working i
 | `src/components/DrawerViews.tsx` | `ExamplesView`, `SavedPensView`, and `ReferenceView` |
 | `src/editor/msxLanguages.ts` | CodeMirror 6 `StreamLanguage` grammars, Obsidian highlight style, and completion sources for MSX BASIC, Z80 ASM, and C |
 | `src/emulator/sdcc/` | Modular, manifest-driven SDCC WASM compiler package (`profiles.ts`, `toolchain.ts`, `sdk.ts`, `romLinker.ts`, `pruner.ts`, `compiler.ts`, `index.ts`) |
-| `src/emulator/z80.ts` | Built-in Z80 assembler (`assembleZ80`) producing padded 16KB MSX `.rom` images |
+| `src/emulator/pasmo.ts` | Pasmo Z80 assembler WebAssembly executable loader, MEMFS input/output, and padded 16KB MSX `.rom` image creation |
+| `src/emulator/z80.ts` | Z80 CPU emulator; legacy custom `assembleZ80` remains unused by the assembly compile path |
 | `src/emulator/basic.ts` | BASIC line renumbering utility (`renumberBasic`) |
 | `src/data/examples.ts` | Built-in `EXAMPLE_PENS` demos (including multi-file C) and `REFERENCE_ITEMS` docs |
 | `src/utils/storage.ts` | `localStorage` persistence (`msxlab_*`), `#pen=...` URL hash encoder/decoder (supporting multi-file C `files`), and pure-TS `.zip` archive export (`createZipBlob`) |

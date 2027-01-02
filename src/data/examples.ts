@@ -338,7 +338,8 @@ START:
         CALL PRINT_STR
 
         CALL BEEP
-        HALT
+LOOP:
+        JR LOOP
 
 PRINT_STR:
         LD A, (HL)

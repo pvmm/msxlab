@@ -1,6 +1,6 @@
 import type { CompileWorkerRequest, CompileWorkerResponse } from './compile.worker';
 import { compileMsxCProject, type CCompileOptions, type CCompileResult } from './sdcc';
-import { assembleZ80, type AssembleResult } from './z80';
+import type { AssembleResult } from './z80';
 import { ProjectFile } from '../types/msx';
 
 interface PendingJob {
@@ -119,10 +119,10 @@ export async function compileMsxCInWorker(
   });
 }
 
-export async function assembleZ80InWorker(source: string): Promise<AssembleResult> {
+export async function assemblePasmoInWorker(source: string): Promise<AssembleResult> {
   const worker = getCompileWorker();
   if (!worker) {
-    return assembleZ80(source);
+    return Promise.reject(new Error('Pasmo assembler worker unavailable'));
   }
 
   const id = nextJobId++;
@@ -138,6 +138,7 @@ export async function assembleZ80InWorker(source: string): Promise<AssembleResul
       id,
       kind: 'asm',
       source,
+      baseUrl: getAppBaseUrl(),
     };
 
     try {
@@ -146,7 +147,7 @@ export async function assembleZ80InWorker(source: string): Promise<AssembleResul
       pendingJobs.delete(id);
       workerFailed = true;
       try {
-        resolve(assembleZ80(source));
+        reject(new Error('Pasmo assembler worker unavailable'));
       } catch (err) {
         reject(err instanceof Error ? err : new Error(String(err)));
       }
