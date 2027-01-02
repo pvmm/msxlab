@@ -78,7 +78,6 @@ const PROJECT_MAKEFILE = `SHELL := /bin/sh
 SDCC ?= sdcc
 SDASZ80 ?= sdasz80
 HEX2BIN ?= hex2bin
-PASMO ?= pasmo
 OPENMSX ?= openmsx
 
 PROGRAM ?= program
@@ -116,12 +115,17 @@ run: rom
 	$(OPENMSX) -cart $(ROM)
 
 asm:
-	$(PASMO) --bin main.asm main.bin
+	$(SDASZ80) -g -o main.rel main.asm
+	$(SDASZ80) -g -o crt0.rel crt0.s
+	$(SDCC) -mz80 --no-std-crt0 --code-loc 0x4010 --data-loc 0xC000 \\
+	  crt0.rel main.rel -o $(IHX)
+	$(HEX2BIN) $(IHX)
+	cp $(BIN) $(ROM)
 
 clean:
 	rm -f crt0.rel crt0_c.rel crt0_c.asm crt0_c.lst crt0_c.sym \\
 	  $(REL_OBJECTS) $(C_ASM_FILES) $(C_LST_FILES) $(C_SYM_FILES) \\
-	  $(IHX) $(BIN) $(ROM) main.bin
+	  $(IHX) $(BIN) $(ROM) main.rel
 	find . -type f \\( -name '*.lk' -o -name '*.map' -o -name '*.noi' \\) -delete
 `;
 
