@@ -41,10 +41,19 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 ### VDP / VRAM
 
 - `void msx_wrtvrm(uint16_t addr, uint8_t val)` — Write one byte to VRAM address `addr`.
+- `void msx_vdp_poke(uint16_t addr, uint8_t val)` — Write one byte through direct 16-bit V9938/V9958 R#14 banking. Use this for addresses above the BIOS 14-bit VRAM range and in SCREEN 5+ code where 14-bit wrapping would be incorrect.
 - `uint8_t msx_rdvrm(uint16_t addr)` — Read one byte from VRAM address `addr`.
-- `void msx_filvrm(uint16_t addr, uint16_t len, uint8_t val)` — Fill `len` VRAM bytes starting at `addr` with `val`.
+- `void msx_filvrm(uint16_t addr, uint16_t len, uint8_t val)` — Fill `len` VRAM bytes starting at BIOS-compatible 14-bit address `addr` with `val`.
 - `void msx_ldirvm(uint16_t vram_dst, const void *src, uint16_t len)` — Copy `len` bytes from RAM/ROM `src` to VRAM `vram_dst`.
 - `void msx_wrtvdp(uint8_t reg, uint8_t val)` — Write value to VDP register `reg`.
+
+Fixed-call examples:
+
+```c
+msx_vdp_poke(VRAM_SPR_ATTR + 1, x);
+msx_filvrm(VRAM_SPR_COL, 512, 0x00);
+msx_wrtvdp(25, 0x02);
+```
 
 ### Sound (AY-3-8910 PSG) & Timing
 

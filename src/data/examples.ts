@@ -2272,11 +2272,11 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     mode: 'c',
   },
   {
-    name: 'msx_wrtvrm / msx_vdp_poke / msx_filvrm',
-    syntax: 'msx_wrtvrm(addr, val); msx_vdp_poke(addr, val); msx_filvrm(addr, len, val);',
+    name: 'msx_wrtvrm / msx_vdp_poke / msx_filvrm / msx_wrtvdp',
+    syntax: 'msx_wrtvrm(addr, val); msx_vdp_poke(addr, val); msx_filvrm(addr, len, val); msx_wrtvdp(reg, val);',
     category: 'C (msx.h)',
-    description: 'Writes to VRAM via BIOS (writting up to 16KB) or direct 16-bit V9938/V9958 R#14 banking (msx_vdp_poke avoids 14-bit wrapping in SCREEN 5+), or fills VRAM.',
-    snippet: 'msx_vdp_poke(0x4000 + y * 128 + x, color);',
+    description: 'Writes to VRAM via BIOS or direct 16-bit V9938/V9958 R#14 banking (msx_vdp_poke avoids 14-bit wrapping in SCREEN 5+), fills VRAM, and writes VDP registers. Use msx_filvrm for BIOS 14-bit VRAM addresses and msx_vdp_poke for direct 16-bit addresses.',
+    snippet: 'msx_vdp_poke(VRAM_SPR_ATTR + 1, x);\nmsx_filvrm(VRAM_SPR_COL, 512, 0x00);\nmsx_wrtvdp(25, 0x02);',
     mode: 'c',
   },
   {
