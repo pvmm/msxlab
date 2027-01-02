@@ -1352,29 +1352,6 @@ static const uint8_t base_palette[16][3] = {
     { 7, 1, 1 }  /* 15: car bright red */
 };
 
-static void vdp_reg_out(uint8_t reg, uint8_t val) __naked {
-#pragma save
-#pragma disable_warning 85
-    (void)reg;
-    (void)val;
-#pragma restore
-__asm
-    ; __sdcccall(1): A = reg, L = val
-    ld   b, a
-    ld   a, (0x0007)            ; BIOS VDP_DW
-    inc  a
-    ld   c, a                   ; C = VDP control port (0x99)
-    di
-    out  (c), l                 ; data byte
-    ld   a, b
-    or   #0x80                  ; register select bit
-    nop
-    out  (c), a
-    ei
-    ret
-__endasm;
-}
-
 /* Direct V9938/V9958 16-bit VRAM fill via R#14 */
 static void vdp_fill16(uint16_t addr, uint16_t len, uint8_t val) __naked {
 #pragma save
@@ -2057,12 +2034,12 @@ void main(void) {
     init_palette();
 
     /* Enable V9958 left 8-pixel mask (R#25 bit 1 = MSK) */
-    vdp_reg_out(25, 0x02);
+    msx_wrtvdp(25, 0x02);
     *(volatile uint8_t *)0xFFFA = 0x02; /* RG25SAV mirror */
 
     /* Configure horizon scanline latch at y = 94 (with R#23 vertical scroll = 0) */
-    vdp_reg_out(23, 0);
-    vdp_reg_out(19, 94);
+    msx_wrtvdp(23, 0);
+    msx_wrtvdp(19, 94);
 
     draw_scene();
     init_car_sprite();
