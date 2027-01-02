@@ -56,3 +56,8 @@ Before finishing any change:
 - Run `npm run lint` (`tsc --noEmit`).
 - Run `npm run build` (`vite build`) and verify `dist/` includes `index.html`, `.nojekyll`, `webmsx/`, `sdcc/toolchains.json`, and `sdcc/<version>/manifest.json`.
 - If modifying `docs/sdk/crt0.c`, `docs/sdk/crt0.s`, `docs/sdk/msx.h`, or `src/emulator/sdcc/pruner.ts`, verify that C examples compile through all stages (`mcpp`, `sdcc`, `pruner`, `sdasz80`, `sdld`) with exit code `0`.
+
+## Commit Scope
+
+- Never commit unrelated changes into the same commit. Keep each commit focused on one request or one independent fix.
+- Before committing, inspect `git status` and `git diff`, and stage only files/changes belonging to that commit.
