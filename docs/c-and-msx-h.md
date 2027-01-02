@@ -117,7 +117,7 @@ Implemented as overflow-safe `static inline` C11 helpers in `msx.h` (zero call o
 
 When you click **Export → Current file**, MSXLab downloads the active `.c` or `.h` file. For multi-file C projects, click **Export → Project archive (`.zip`)** to download all project files with their directory layout preserved. Because `msx.h`, `crt0.c`, and `crt0.s` are injected automatically inside the browser, compiling locally on your computer requires **SDCC** plus the standalone runtime files in [`docs/sdk/`](./sdk/).
 
-Project archive ZIP files include a `Makefile`. Run `make` to build the C project into `program.rom`, `make run` to build and launch `program.rom` with openMSX, or `make asm` to assemble `main.asm` with Pasmo. The Makefile expects `sdcc`, `sdasz80`, `hex2bin`, `pasmo`, and `openmsx` to be available in `PATH`.
+Project archive ZIP files include a `Makefile`. Run `make` to build the C project into `program.rom`, `make run` to build and launch `program.rom` with openMSX, `make asm` to assemble `main.asm` with Pasmo, or `make clean` to remove generated build artifacts. The Makefile expects `sdcc`, `sdasz80`, `hex2bin`, `pasmo`, and `openmsx` to be available in `PATH`.
 
 ### 1. Install SDCC (4.2 or newer)
 

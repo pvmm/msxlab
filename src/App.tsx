@@ -86,6 +86,9 @@ BIN := $(PROGRAM).bin
 ROM := $(PROGRAM).rom
 C_SOURCES := $(shell find . -type f -name '*.c' ! -name 'crt0.c' -print)
 REL_OBJECTS := $(C_SOURCES:.c=.rel)
+C_ASM_FILES := $(C_SOURCES:.c=.asm)
+C_LST_FILES := $(C_SOURCES:.c=.lst)
+C_SYM_FILES := $(C_SOURCES:.c=.sym)
 
 .PHONY: all c asm rom run clean
 
@@ -115,7 +118,10 @@ asm:
 	$(PASMO) --bin main.asm main.bin
 
 clean:
-	rm -f crt0.rel crt0_c.rel $(REL_OBJECTS) $(IHX) $(BIN) $(ROM) main.bin
+	rm -f crt0.rel crt0_c.rel crt0_c.asm crt0_c.lst crt0_c.sym \\
+	  $(REL_OBJECTS) $(C_ASM_FILES) $(C_LST_FILES) $(C_SYM_FILES) \\
+	  $(IHX) $(BIN) $(ROM) main.bin
+	find . -type f \\( -name '*.lk' -o -name '*.map' -o -name '*.noi' \\) -delete
 `;
 
 function buildCCompileKey(
