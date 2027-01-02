@@ -1708,10 +1708,10 @@ static void init_car_sprite(void) {
     vdp_fill16(VRAM_SPR_ATTR, 128, 0x00);
     /* Planes 2..5 use 0xD4 (hidden when idle); planes 6..31 terminate at Y=0xD8 */
     for (p = 2; p < 2 + NUM_TRAFFIC; p++) {
-        vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD4);
+        msx_vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD4);
     }
     for (p = 2 + NUM_TRAFFIC; p < 32; p++) {
-        vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD8);
+        msx_vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD8);
     }
 
     msx_ldirvm(VRAM_SPR_PAT,       car_body_pat, 32);
@@ -1739,8 +1739,8 @@ static void init_car_sprite(void) {
 }
 
 static void move_car(uint8_t x) {
-    vdp_poke(VRAM_SPR_ATTR + 1, x);
-    vdp_poke(VRAM_SPR_ATTR + 5, x);
+    msx_vdp_poke(VRAM_SPR_ATTR + 1, x);
+    msx_vdp_poke(VRAM_SPR_ATTR + 5, x);
 }
 
 /* Fast signed (curve * w) >> 7 helper in Z80 asm (avoids __mulint overhead) */
