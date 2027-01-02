@@ -72,6 +72,44 @@ import {
 
 const SDK_CACHE_SIG = hashBuildInput(`${CRT0_SOURCE}\0${MSX_H_SOURCE}`);
 
+const PROJECT_MAKEFILE = `SHELL := /bin/sh
+
+SDCC ?= sdcc
+SDASZ80 ?= sdasz80
+HEX2BIN ?= hex2bin
+PASMO ?= pasmo
+
+PROGRAM ?= program
+IHX := $(PROGRAM).ihx
+BIN := $(PROGRAM).bin
+ROM := $(PROGRAM).rom
+C_SOURCES := $(shell find . -type f -name '*.c' ! -name 'crt0.c' -print)
+
+.PHONY: all c asm rom clean
+
+all: rom
+
+c: $(IHX)
+
+$(IHX): crt0.s crt0.c $(C_SOURCES)
+	$(SDASZ80) -g -o crt0.rel crt0.s
+	$(SDCC) -mz80 --std-c11 --no-std-crt0 --opt-code-size -I. \\
+	  --code-loc 0x4010 --data-loc 0xC000 \\
+	  crt0.rel crt0.c $(C_SOURCES) -o $(IHX)
+
+$(BIN): $(IHX)
+	$(HEX2BIN) $(IHX)
+
+rom: $(BIN)
+	cp $(BIN) $(ROM)
+
+asm:
+	$(PASMO) --bin main.asm main.bin
+
+clean:
+	rm -f crt0.rel $(IHX) $(BIN) $(ROM) main.bin
+`;
+
 function buildCCompileKey(
   files: ProjectFile[],
   profileId?: string,
@@ -1121,6 +1159,7 @@ export default function App() {
       { name: 'msx.h', content: MSX_H_SOURCE },
       { name: 'crt0.c', content: CRT0_C_SOURCE },
       { name: 'crt0.s', content: CRT0_SOURCE },
+      { name: 'Makefile', content: PROJECT_MAKEFILE },
     ];
     const existingNames = new Set(projectFiles.map((file) => file.name));
     const exportFiles = [

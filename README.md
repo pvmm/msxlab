@@ -69,5 +69,5 @@ MSXLab is configured for zero-config static hosting on GitHub Pages (both `https
 ## TODO
 
 * [x] Downloading zip should add msx.h and crt0.c to the package (also adds crt0.s);
-* [ ] Add a Makefile to zip package that expects tools (like Pasmo and hex2bin) to be in PATH. Add note to compilation instructions;
+* [x] Add a Makefile to zip package that expects tools (like Pasmo and hex2bin) to be in PATH. Add note to compilation instructions;
 * [x] Remove screen capture from export button;
