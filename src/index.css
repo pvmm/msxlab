@@ -60,6 +60,18 @@
     filter: none !important;
   }
 
+  .theme-solarized .workspace-split-handle {
+    background-color: #D6CDB8 !important;
+  }
+
+  .theme-solarized .workspace-split-handle:hover {
+    background-color: #B58900 !important;
+  }
+
+  .theme-solarized .workspace-emulator-spacer {
+    background-color: #FDF6E3 !important;
+  }
+
   .theme-solarized .workspace-title-input {
     color: #073642 !important;
   }

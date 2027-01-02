@@ -2367,14 +2367,14 @@ export default function App() {
                   setIsSplitting(true);
                   document.body.style.cursor = isDockedHorizontal ? 'col-resize' : 'row-resize';
                 }}
-                className={`order-2 shrink-0 bg-[#1F2430] transition-colors hover:bg-[#E5A034]/60 ${
+                className={`workspace-split-handle order-2 shrink-0 bg-[#1F2430] transition-colors hover:bg-[#E5A034]/60 ${
                   isDockedHorizontal ? 'w-1 cursor-col-resize' : 'h-1 cursor-row-resize'
                 }`}
               />
               {/* Placeholder reserving exact space for the fixed persistent WebMSX window */}
               <div
                 style={spacerStyle}
-                className={`${spacerOrderClass} shrink-0 bg-[#050608]`}
+                className={`workspace-emulator-spacer ${spacerOrderClass} shrink-0 bg-[#050608]`}
                 aria-hidden="true"
               />
             </>
