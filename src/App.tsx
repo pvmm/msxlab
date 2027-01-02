@@ -932,9 +932,15 @@ export default function App() {
           setIsCompiling(false);
         }
       } else {
-        const ok = bridge.runBasic(targetCode);
-        if (ok) {
-          pushLog(`Typing ${targetCode.split('\n').length} BASIC lines into WebMSX…`, 'system');
+        const loaded = await bridge.loadAutoexecBasic(targetCode);
+        if (loaded) {
+          pushLog(
+            `Created AUTOEXEC.BAS (${targetCode.split('\n').length} BASIC lines) and rebooted WebMSX`,
+            'system'
+          );
+          showToast('BASIC program loaded via AUTOEXEC.BAS');
+        } else {
+          showToast('Failed to create AUTOEXEC.BAS');
         }
       }
     },

@@ -15,6 +15,7 @@ MSXLab is a single-page React + TypeScript application designed to run staticall
 - `runBasic(source, clearFirst)` — Temporarily engages turbo speed, injects `NEW`, normalized BASIC lines, and `RUN` via WebMSX `MachineControls.TYPE_STRING`, then restores normal speed.
 - `loadRom(bytes, filename)` — Mounts compiled `.rom` binaries (`Uint8Array`) directly into Cartridge Slot 1 via `WMSX.room.fileLoader.loadFromContent`.
 - `loadMedia(bytes, filename)` — Auto-loads user-selected `.rom`, `.mx1`, `.mx2`, `.dsk`, `.cas`, `.zip`, or `.wst` files.
+- `loadAutoexecBasic(source)` — Recreates the WebMSX iframe session with current settings, creates `AUTOEXEC.BAS` inside a virtual disk, inserts it, and reboots the new instance so the BASIC program runs automatically.
 - `typeText`, `reset`, `togglePause`, `setMuted`, `setSpeed`, `setControlBar`, `triggerResize`, `getScreenshotDataUrl`, and `focus`.
 
 ## Code Editor (`src/components/CodeEditor.tsx` & `src/editor/msxLanguages.ts`)

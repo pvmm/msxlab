@@ -39,6 +39,7 @@ interface WmsxBridge {
   runBasic: (source: string, clearFirst?: boolean) => boolean;
   loadRom: (bytes: Uint8Array, filename: string) => boolean;
   loadMedia: (bytes: Uint8Array, filename: string) => boolean;
+  loadAutoexecBasic: (source: string) => boolean;
   reset: () => void;
   togglePause: () => boolean;
   setMuted: (muted: boolean) => boolean;
@@ -53,6 +54,7 @@ export interface WebMsxHandle {
   runBasic: (source: string) => boolean;
   loadRom: (bytes: Uint8Array, filename: string) => boolean;
   loadMedia: (bytes: Uint8Array, filename: string) => boolean;
+  loadAutoexecBasic: (source: string) => Promise<boolean>;
   typeText: (text: string) => boolean;
   reset: () => void;
   togglePause: () => boolean;
@@ -125,6 +127,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
     const [paused, setPaused] = useState(false);
     const [consoleOpen, setConsoleOpen] = useState(true);
     const [machineKey, setMachineKey] = useState<MsxMachine>(settings.machine);
+    const [sessionKey, setSessionKey] = useState(0);
 
     const getBridge = (): WmsxBridge | null => {
       try {
@@ -160,6 +163,22 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
         const ok = b.loadMedia(bytes, filename);
         if (ok) b.focus();
         return ok;
+      },
+      loadAutoexecBasic: async (source: string) => {
+        setPaused(false);
+        setReady(false);
+        setSessionKey((key) => key + 1);
+        const deadline = performance.now() + 10000;
+        while (performance.now() < deadline) {
+          await new Promise((resolve) => window.setTimeout(resolve, 50));
+          const b = getBridge();
+          if (b?.isReady()) {
+            const ok = b.loadAutoexecBasic(source);
+            if (ok) b.focus();
+            return ok;
+          }
+        }
+        return false;
       },
       typeText: (text: string) => {
         const b = getBridge();
@@ -251,7 +270,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
       onToggleFullscreen();
     };
 
-    const iframeSrc = `${import.meta.env.BASE_URL}webmsx/frame.html?machine=${encodeURIComponent(
+    const iframeSrc = `${import.meta.env.BASE_URL}webmsx/frame.html?session=${sessionKey}&machine=${encodeURIComponent(
       machineKey
     )}&muted=${settings.soundEnabled ? '0' : '1'}&bar=${settings.showWmsxBar ? '1' : '0'}`;
 
@@ -471,7 +490,7 @@ export const WebMsxPane = React.forwardRef<WebMsxHandle, WebMsxPaneProps>(
         {/* Live WebMSX 6.0 Display Iframe */}
         <div className="relative min-h-0 flex-1 overflow-hidden bg-[#050608]">
           <iframe
-            key={machineKey}
+            key={`${machineKey}-${sessionKey}`}
             ref={iframeRef}
             src={iframeSrc}
             title="WebMSX Emulator"
