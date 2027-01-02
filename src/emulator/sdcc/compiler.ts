@@ -175,6 +175,7 @@ export async function compileMsxCProject(
 
     const preprocessed = mcpp.FS.readFile('/out.i', { encoding: 'utf8' }) as string;
     const preBytes = new TextEncoder().encode(preprocessed);
+    const isRuntimeCFile = sourceFile.name === runtimeCFile.name;
 
     // Stage 2: Compile C to Z80 assembly with SDCC
     options.onProgress?.(`Compiling ${sourceFile.name}${unitLabel} (${manifest.label} · ${profile.shortLabel})...`);
@@ -188,7 +189,14 @@ export async function compileMsxCProject(
       printErr: (line: string) => sdccErrs.push(line),
     });
 
-    const sdccExit = sdcc.callMain(sdccArgs);
+    let sdccExit: number;
+    if (isRuntimeCFile) {
+      sdccExit = sdcc.callMain([
+        ...sdccArgs.filter((arg) => arg !== './this.program'),
+      ]);
+    } else {
+      sdccExit = sdcc.callMain([...sdccArgs]);
+    }
 
     for (const raw of sdccErrs) {
       if (!raw.trim()) continue;
