@@ -163,7 +163,7 @@ LOOP:
         INC HL
         JR LOOP
 DONE:
-        HALT
+        JR DONE
 
 MSG:    DB "HELLO Z80!", 0`,
     };
