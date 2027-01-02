@@ -1812,6 +1812,54 @@ __asm
     ld   a, #0x80               ; R#0 | 0x80
     nop
     out  (c), a
+    ei
+    ret
+__endasm;
+}
+
+/* Apply the current frame's sky parallax scroll before the road raster. */
+static void apply_sky_scroll(void) __naked {
+__asm
+    ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
+    inc  a
+    ld   c, a                   ; C = VDP control port (0x99)
+    di
+    ld   a, (_sky_r26)
+    out  (c), a
+    ld   a, #0x9A               ; R#26 | 0x80
+    nop
+    out  (c), a
+    ld   a, (_sky_r27)
+    out  (c), a
+    ld   a, #0x9B               ; R#27 | 0x80
+    nop
+    out  (c), a
+    ei
+    ret
+__endasm;
+}
+
+/* Wait for one complete VBLANK using S#0 VR polling, without interrupt dependency. */
+static void sync_vblank(void) __naked {
+__asm
+    ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
+    inc  a
+    ld   c, a                   ; C = VDP control port (0x99)
+    di
+    xor  a
+    out  (c), a
+    ld   a, #0x8F               ; R#15 = 0 (S#0)
+    nop
+    out  (c), a
+90010$:
+    in   a, (c)
+    bit  6, a                   ; VR == 1 -> VBLANK
+    jr   z, 90010$
+90011$:
+    in   a, (c)
+    bit  6, a                   ; VR == 0 -> active display
+    jr   nz, 90011$
+    ei
     ret
 __endasm;
 }
@@ -1829,11 +1877,25 @@ __asm
     ld   c, a                   ; C = VDP control port (0x99)
 
     ; Wait until R#19 horizon interrupt line (94) sets S#1 bit 0 (FH)
+    ld   de, #0xFFFF
 90001$:
     in   a, (c)
     bit  0, a
-    jr   z, 90001$
+    jr   nz, 90003$
+    dec  de
+    ld   a, d
+    or   e
+    jr   nz, 90001$
 
+    ; FH missed: fall back to direct HR/VR polling from the current line
+    ld   a, #2
+    out  (c), a
+    ld   a, #0x8F
+    nop
+    out  (c), a
+    jp   90004$
+
+90003$:
     ; Select S#2 (R#15 = 2) for HR/VR polling
     ld   a, #2
     out  (c), a
@@ -1985,7 +2047,7 @@ void main(void) {
     init_car_sprite();
 
     /* Sync once to VBLANK before entering the steady-state 1-frame loop */
-    msx_wait_vblank();
+    sync_vblank();
 
     while (1) {
         /*
@@ -1993,6 +2055,9 @@ void main(void) {
          * and executed EI, so BIOS H.TIMI has already serviced this frame.
          * Do NOT call msx_wait_vblank() here or we would skip every other frame.
          */
+        /* Arm the horizon latch immediately at VBLANK, before C frame work. */
+        prepare_raster_frame();
+
         /* Read arrow keys (0), Joystick 1 (1), or Joystick 2 (2) */
         dir = bios_gtstck(0);
         if (dir == STICK_CENTER) dir = bios_gtstck(1);
@@ -2034,8 +2099,9 @@ void main(void) {
             sky_r26 = (uint8_t)(((int16_t)sr27 - sky_dx) >> 3) & 0x3F;
         }
 
-        /* Arm R#19 horizon latch, then run per-scanline road raster */
-        prepare_raster_frame();
+        apply_sky_scroll();
+
+        /* Run per-scanline road raster for the already-armed horizon latch */
         finish_road_raster();
     }
 }`,
