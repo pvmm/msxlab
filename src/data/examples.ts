@@ -1196,6 +1196,7 @@ void main(void) {
     description: 'Fake 3D OutRun-style road in MSX2+ SCREEN 5 (256x212, 16 colors). A Z80 raster loop updates V9958 horizontal scroll registers R#26 (8px coarse) and R#27 (0-7px fine) per scanline via S#2 HR/VR polling, while palette cycling drives forward motion with zero VRAM redraws.',
     controls: 'Left / Right arrows or Joystick: bend the road',
     code: `#include <stdint.h>
+#include <stdarg.h>
 #include "msx.h"
 
 /*
@@ -1806,11 +1807,12 @@ __asm
     out  (c), a
     in   a, (c)
 
-    ; Latch FH via R#0 bit 4 (IE1 = 1); safe because CPU is in DI
-    ld   a, (0xF3DF)            ; RG0SAV
-    or   #0x10
+    ; Restore S#0 before re-enabling BIOS interrupts (BIOS ISR expects S#0).
+    ; IE1 stays 0: the V9958 still latches FH in S#1 at the R#19 horizon line
+    ; without generating a line interrupt (which would conflict with the BIOS ISR).
+    xor  a
     out  (c), a
-    ld   a, #0x80               ; R#0 | 0x80
+    ld   a, #0x8F               ; R#15 = 0 (S#0)
     nop
     out  (c), a
     ei
@@ -1840,16 +1842,16 @@ __asm
 __endasm;
 }
 
-/* Wait for one complete VBLANK using S#0 VR polling, without interrupt dependency. */
+/* Wait for one complete VBLANK using S#2 VR polling, without interrupt dependency. */
 static void sync_vblank(void) __naked {
 __asm
     ld   a, (0x0007)            ; BIOS VDP_DW (0x98)
     inc  a
     ld   c, a                   ; C = VDP control port (0x99)
     di
-    xor  a
+    ld   a, #2
     out  (c), a
-    ld   a, #0x8F               ; R#15 = 0 (S#0)
+    ld   a, #0x8F               ; R#15 = 2 (S#2: bit 6 = VR, bit 5 = HR)
     nop
     out  (c), a
 90010$:
@@ -1860,16 +1862,28 @@ __asm
     in   a, (c)
     bit  6, a                   ; VR == 0 -> active display
     jr   nz, 90011$
+    ; Restore S#0 before EI so the BIOS VBLANK handler sees S#0.
+    xor  a
+    out  (c), a
+    ld   a, #0x8F               ; R#15 = 0 (S#0)
+    nop
+    out  (c), a
     ei
     ret
 __endasm;
 }
 
 /*
- * Wait for the horizon line latch (S#1 FH at scanline 94), then run the
- * per-scanline V9958 R#26/R#27 raster burst for all 116 road scanlines.
- * Always clears FH, disables IE1, and restores R#15 = 0 (S#0) before EI
- * so the MSX BIOS H.TIMI VBLANK handler runs immediately on return.
+ * Wait for the R#19 horizon line latch (S#1 bit 0 = FH at scanline 94),
+ * then run the per-scanline V9958 R#26/R#27 raster burst for all 116 road
+ * scanlines (y = 96..211).
+ *
+ * The V9958 sets FH when it starts scanning the R#19 line even with IE1 = 0,
+ * so we poll FH without enabling line interrupts (avoiding a BIOS ISR storm).
+ * C frame work therefore runs in VBLANK + early sky lines of the SAME frame,
+ * and the road raster executes on every frame, not every other frame.
+ *
+ * Always restores R#15 = 0 (S#0) before EI so the BIOS VBLANK handler works.
  */
 static void finish_road_raster(void) __naked {
 __asm
@@ -1877,26 +1891,18 @@ __asm
     inc  a
     ld   c, a                   ; C = VDP control port (0x99)
 
-    ; Wait until R#19 horizon interrupt line (94) sets S#1 bit 0 (FH)
-    ld   de, #0xFFFF
-90001$:
-    in   a, (c)
-    bit  0, a
-    jr   nz, 90003$
-    dec  de
-    ld   a, d
-    or   e
-    jr   nz, 90001$
-
-    ; FH missed: fall back to direct HR/VR polling from the current line
-    ld   a, #2
+    di
+    ; Select S#1 (R#15 = 1) and wait for FH (latched at line 94 by R#19)
+    ld   a, #1
     out  (c), a
     ld   a, #0x8F
     nop
     out  (c), a
-    jp   90004$
+90020$:
+    in   a, (c)
+    bit  0, a                   ; FH == 1 -> horizon reached
+    jr   z, 90020$
 
-90003$:
     ; Select S#2 (R#15 = 2) for HR/VR polling
     ld   a, #2
     out  (c), a
@@ -1904,12 +1910,12 @@ __asm
     nop
     out  (c), a
 
-    ; Leave line 94 HBLANK cleanly so the loop starts on line 95 -> line 96
+    ; Leave line 94 HBLANK cleanly so the first write lands on line 96
 90002$:
     in   a, (c)
-    bit  6, a
+    bit  6, a                   ; VR == 1 -> VBLANK, exit safely
     jr   nz, 90007$
-    bit  5, a
+    bit  5, a                   ; HR == 0 -> active display of line 95
     jr   nz, 90002$
 
     ; Road raster loop: 116 scanlines, pre-fetching [R#26, R#27] from active LUT entry
@@ -1990,6 +1996,24 @@ __asm
 __endasm;
 }
 
+#define P_DEBUG_MODE            0x2E
+#define P_DEBUG_DATA            0x2F
+__sfr __at(P_DEBUG_MODE) io_Debug_Mode; // Mode Set Register. (Write only)
+__sfr __at(P_DEBUG_DATA) io_Debug_Data; // Data Register. (Write only)
+
+void debug(const uint8_t* format, ...)
+{
+    va_list args;
+
+    va_start(args, format);
+    uint16_t val = ((uint16_t)args - sizeof(format));
+    va_end(args);
+
+    io_Debug_Mode = 1;
+    io_Debug_Data = val & 0xFF; // low byte
+    io_Debug_Data = val >> 8; // high byte
+}
+
 void main(void) {
     uint8_t d;
     int8_t curve_fp = 0;
@@ -2014,6 +2038,8 @@ void main(void) {
             msx_wait_vblank();
         }
     }
+
+    debug("%s\n", "Starting ROM...");
 
     /* Precompute quadratic perspective bend weights (0..127) and deltas */
     for (d = 0; d < ROAD_LINES; d++) {
@@ -2104,8 +2130,12 @@ void main(void) {
 
         /* Run per-scanline road raster for the already-armed horizon latch */
         finish_road_raster();
+
+        // debug message
+        debug("%s\n", "frame finished");
     }
-}`,
+}
+`,
   },
 ];
 
