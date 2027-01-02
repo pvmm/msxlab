@@ -78,6 +78,7 @@ SDCC ?= sdcc
 SDASZ80 ?= sdasz80
 HEX2BIN ?= hex2bin
 PASMO ?= pasmo
+OPENMSX ?= openmsx
 
 PROGRAM ?= program
 IHX := $(PROGRAM).ihx
@@ -86,7 +87,7 @@ ROM := $(PROGRAM).rom
 C_SOURCES := $(shell find . -type f -name '*.c' ! -name 'crt0.c' -print)
 REL_OBJECTS := $(C_SOURCES:.c=.rel)
 
-.PHONY: all c asm rom clean
+.PHONY: all c asm rom run clean
 
 all: rom
 
@@ -106,6 +107,9 @@ $(BIN): $(IHX)
 
 rom: $(BIN)
 	cp $(BIN) $(ROM)
+
+run: rom
+	$(OPENMSX) -cart $(ROM)
 
 asm:
 	$(PASMO) --bin main.asm main.bin
