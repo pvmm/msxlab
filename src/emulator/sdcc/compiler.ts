@@ -10,7 +10,7 @@ import {
   parseLineDiagnostic,
   parseMapSizes,
 } from './romLinker';
-import { CRT0_SOURCE, MSX_H_SOURCE } from './sdk';
+import { CRT0_C_SOURCE, CRT0_SOURCE, MSX_H_SOURCE } from './sdk';
 import { ensureToolchain, resolveToolchainAssetUrl, setToolchainBaseUrl } from './toolchain';
 import { CCompileError, CCompileOptions, CCompileResult } from './types';
 
@@ -67,6 +67,12 @@ export async function compileMsxCProject(
     };
   }
 
+  const runtimeCFile: ProjectFile = {
+    name: '__msx_crt0.c',
+    content: CRT0_C_SOURCE,
+  };
+  const compileFiles = [...cFiles, runtimeCFile];
+
   let tc: Awaited<ReturnType<typeof ensureToolchain>>;
   try {
     tc = await ensureToolchain(options.toolchainId, options.onProgress);
@@ -88,17 +94,17 @@ export async function compileMsxCProject(
 
   const { manifest } = tc;
   const locate = (file: string) => resolveToolchainAssetUrl(manifest, file);
-  const projectFileSet = new Set(files.map((f) => f.name));
+  const projectFileSet = new Set([...files.map((f) => f.name), runtimeCFile.name]);
   const compiledUnits: Array<{ sourceFile: ProjectFile; relPath: string; rawAsm: string }> = [];
   const sdccArgs = buildSdccArgs(manifest, std, optimize, '/out.asm', {
     sdccCall: profile.sdccCall,
     extraFlags: extraSdccFlags,
   });
 
-  for (let i = 0; i < cFiles.length; i++) {
-    const sourceFile = cFiles[i];
+  for (let i = 0; i < compileFiles.length; i++) {
+    const sourceFile = compileFiles[i];
     const relPath = `/unit_${i}.rel`;
-    const unitLabel = cFiles.length > 1 ? ` (${i + 1}/${cFiles.length})` : '';
+    const unitLabel = compileFiles.length > 1 ? ` (${i + 1}/${compileFiles.length})` : '';
 
     // Stage 1: Preprocess with mcpp
     options.onProgress?.(`Preprocessing ${sourceFile.name}${unitLabel}...`);
@@ -129,6 +135,7 @@ export async function compileMsxCProject(
       if (dir) mcpp.FS.mkdirTree(`/project/${dir}`);
       mcpp.FS.writeFile(`/project/${projFile.name}`, projFile.content);
     }
+    mcpp.FS.writeFile(`/project/${runtimeCFile.name}`, runtimeCFile.content);
 
     const mcppExit = mcpp.callMain(
       buildMcppArgs(manifest, std, `/project/${sourceFile.name}`, '/out.i', extraMcppDefines)
@@ -311,8 +318,8 @@ export async function compileMsxCProject(
     }
 
     options.onProgress?.(
-      cFiles.length > 1
-        ? `Linking ${cFiles.length} object files into MSX ROM...`
+      compileFiles.length > 1
+        ? `Linking ${compileFiles.length} object files into MSX ROM...`
         : 'Linking MSX ROM cartridge...'
     );
     const ldRes = await linkAll(crt0Rel, relObjects);

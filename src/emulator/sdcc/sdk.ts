@@ -1,4 +1,5 @@
 import msxHSourceRaw from '../../../docs/sdk/msx.h?raw';
+import crt0CSourceRaw from '../../../docs/sdk/crt0.c?raw';
 import crt0SourceRaw from '../../../docs/sdk/crt0.s?raw';
 import { MsxCHelperDoc } from './types';
 
@@ -7,6 +8,7 @@ import { MsxCHelperDoc } from './types';
  * so the browser compiler and standalone exported SDK stay permanently in sync.
  */
 export const MSX_H_SOURCE = msxHSourceRaw;
+export const CRT0_C_SOURCE = crt0CSourceRaw;
 export const CRT0_SOURCE = crt0SourceRaw;
 
 export const MSX_C_HELPERS: MsxCHelperDoc[] = [
@@ -34,6 +36,7 @@ export const MSX_C_HELPERS: MsxCHelperDoc[] = [
   { label: 'msx_kilbuf', detail: '()', info: 'Clear the BIOS keyboard buffer' },
   { label: 'msx_wrtvrm', detail: '(uint16_t addr, uint8_t val)', info: 'Write one byte to VDP VRAM address' },
   { label: 'msx_vdp_poke', detail: '(uint16_t addr, uint8_t val)', info: 'Direct V9938/V9958 16-bit VRAM byte write via R#14 (avoids 14-bit 0x3FFF wraparound)' },
+  { label: 'msx_vdp_fill16', detail: '(uint16_t addr, uint16_t len, uint8_t val)', info: 'Direct V9938/V9958 16-bit VRAM fill via R#14' },
   { label: 'msx_rdvrm', detail: '(uint16_t addr)', info: 'Read one byte from VDP VRAM address' },
   { label: 'msx_filvrm', detail: '(uint16_t addr, uint16_t len, uint8_t val)', info: 'Fill a region of VDP VRAM with a byte' },
   { label: 'msx_ldirvm', detail: '(uint16_t vram_dst, const void *src, uint16_t len)', info: 'Copy bytes from RAM/ROM to VDP VRAM' },

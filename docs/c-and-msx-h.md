@@ -42,6 +42,7 @@ Include `"msx.h"` in any C pen (no external file upload needed).
 
 - `void msx_wrtvrm(uint16_t addr, uint8_t val)` — Write one byte to VRAM address `addr`.
 - `void msx_vdp_poke(uint16_t addr, uint8_t val)` — Write one byte through direct 16-bit V9938/V9958 R#14 banking. Use this for addresses above the BIOS 14-bit VRAM range and in SCREEN 5+ code where 14-bit wrapping would be incorrect.
+- `void msx_vdp_fill16(uint16_t addr, uint16_t len, uint8_t val)` — Fill `len` bytes through direct 16-bit V9938/V9958 R#14 banking. This library routine is implemented in `crt0.c`.
 - `uint8_t msx_rdvrm(uint16_t addr)` — Read one byte from VRAM address `addr`.
 - `void msx_filvrm(uint16_t addr, uint16_t len, uint8_t val)` — Fill `len` VRAM bytes starting at BIOS-compatible 14-bit address `addr` with `val`.
 - `void msx_ldirvm(uint16_t vram_dst, const void *src, uint16_t len)` — Copy `len` bytes from RAM/ROM `src` to VRAM `vram_dst`.
@@ -51,7 +52,7 @@ Fixed-call examples:
 
 ```c
 msx_vdp_poke(VRAM_SPR_ATTR + 1, x);
-msx_filvrm(VRAM_SPR_COL, 512, 0x00);
+msx_vdp_fill16(VRAM_SPR_COL, 512, 0x00);
 msx_wrtvdp(25, 0x02);
 ```
 
@@ -114,7 +115,7 @@ Implemented as overflow-safe `static inline` C11 helpers in `msx.h` (zero call o
 
 ## Compiling Exported `.c` Files Locally
 
-When you click **Export → Current file**, MSXLab downloads the active `.c` or `.h` file. For multi-file C projects, click **Export → Project archive (`.zip`)** to download all project files with their directory layout preserved. Because `msx.h` and `crt0.s` are injected automatically inside the browser, compiling locally on your computer requires **SDCC** plus the standalone runtime files in [`docs/sdk/`](./sdk/).
+When you click **Export → Current file**, MSXLab downloads the active `.c` or `.h` file. For multi-file C projects, click **Export → Project archive (`.zip`)** to download all project files with their directory layout preserved. Because `msx.h`, `crt0.c`, and `crt0.s` are injected automatically inside the browser, compiling locally on your computer requires **SDCC** plus the standalone runtime files in [`docs/sdk/`](./sdk/).
 
 ### 1. Install SDCC (4.2 or newer)
 
@@ -126,11 +127,12 @@ When you click **Export → Current file**, MSXLab downloads the active `.c` or 
 
 ### 2. Copy the MSXLab SDK Files
 
-Place [`docs/sdk/msx.h`](./sdk/msx.h) and [`docs/sdk/crt0.s`](./sdk/crt0.s) in the same directory as your exported source files:
+Place [`docs/sdk/msx.h`](./sdk/msx.h), [`docs/sdk/crt0.c`](./sdk/crt0.c), and [`docs/sdk/crt0.s`](./sdk/crt0.s) in the same directory as your exported source files:
 
 ```text
 my-msx-game/
 ├── crt0.s
+├── crt0.c
 ├── msx.h
 └── program.c
 ```
@@ -146,7 +148,7 @@ sdasz80 -g -o crt0.rel crt0.s
 # 2. Single-file project
 sdcc -mz80 --std-c11 --no-std-crt0 --opt-code-size -I. \
   --code-loc 0x4010 --data-loc 0xC000 \
-  crt0.rel program.c -o program.ihx
+  crt0.rel crt0.c program.c -o program.ihx
 ```
 
 For a **multi-file project** (for example `main.c`, `game.c`, and `audio.c`), compile each `.c` file into a `.rel` object with `-c`, then link them all together with `crt0.rel`:

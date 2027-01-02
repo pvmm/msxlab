@@ -88,6 +88,7 @@ void msx_kilbuf(void);
 /* VDP / VRAM */
 void msx_wrtvrm(uint16_t addr, uint8_t val);
 void msx_vdp_poke(uint16_t addr, uint8_t val);
+void msx_vdp_fill16(uint16_t addr, uint16_t len, uint8_t val);
 uint8_t msx_rdvrm(uint16_t addr);
 void msx_filvrm(uint16_t addr, uint16_t len, uint8_t val);
 void msx_ldirvm(uint16_t vram_dst, const void *src, uint16_t len);

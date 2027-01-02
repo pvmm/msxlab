@@ -27,7 +27,7 @@ Guidelines and technical invariants for coding agents and contributors working i
 | `src/utils/storage.ts` | `localStorage` persistence (`msxlab_*`), `#pen=...` URL hash encoder/decoder (supporting multi-file C `files`), and pure-TS `.zip` archive export (`createZipBlob`) |
 | `public/webmsx/` | Self-hosted WebMSX 6.0 (`wmsx.js` + `frame.html` exposing `window.MSXLAB_BRIDGE`) |
 | `public/sdcc/` | Toolchain registry (`toolchains.json`) + versioned SDCC WebAssembly folders (e.g. `4.6.0/` with `manifest.json`, WASM binaries, `include/`, and `lib/z80/z80.lib`) |
-| `docs/sdk/` | Single source of truth for `msx.h` and `crt0.s` (imported via Vite `?raw` by `src/emulator/sdcc/sdk.ts` and downloadable for local desktop builds) |
+| `docs/sdk/` | Single source of truth for `msx.h`, `crt0.c`, and `crt0.s` (imported via Vite `?raw` by `src/emulator/sdcc/sdk.ts` and downloadable for local desktop builds) |
 | `.github/workflows/deploy.yml` | GitHub Actions build and deploy pipeline for GitHub Pages |
 
 Note: `src/components/EmulatorPane.tsx` and the pure-JS VDP/PSG modules (`src/emulator/vdp.ts`, `src/emulator/psg.ts`, `src/emulator/font.ts`) are legacy artifacts superseded by `WebMsxPane.tsx`; do not wire new UI features to them.
@@ -44,14 +44,14 @@ Note: `src/components/EmulatorPane.tsx` and the pure-JS VDP/PSG modules (`src/em
    - `StreamLanguage` token names must map to tags defined in `msxLabHighlightStyle` (e.g., `variableName.standard`, `variableName.special`, `keyword`, `typeName`, `meta`, `labelName`).
 4. **SDCC ABI, Versioned Toolchains & SDK (`src/emulator/sdcc/`, `docs/sdk/`)**
    - Compiled C files target the toolchain manifest's `__sdcccall` ABI (`1` for SDCC 4.x). Any assembly helper in `docs/sdk/crt0.s` taking stack arguments must perform callee stack cleanup before returning.
-   - `docs/sdk/msx.h` and `docs/sdk/crt0.s` are the **single source of truth**, imported via `?raw` in `src/emulator/sdcc/sdk.ts`—do not duplicate them inline in TypeScript.
+   - `docs/sdk/msx.h`, `docs/sdk/crt0.c`, and `docs/sdk/crt0.s` are the **single source of truth**, imported via `?raw` in `src/emulator/sdcc/sdk.ts`—do not duplicate them inline in TypeScript.
    - `msx.h` and standard headers are written into Emscripten MEMFS under `/include`; project files are mounted under `/project/<path>` with `-I/project -I/include` so local headers and subdirectories resolve naturally and override built-ins if desired. C inputs are normalized with a trailing newline before passing to `mcpp` to prevent EOF preprocessor warnings.
    - `public/sdcc/<version>/` WASM artifacts must remain excluded from Vite bundling (`public/` static serving + `import(/* @vite-ignore */ ...)`). See `docs/sdcc-toolchains-and-profiles.md` before upgrading SDCC.
-   - **SDK Documentation & Reference Synchronization**: Whenever any new C SDK function or assembly helper is created in `docs/sdk/msx.h` and `docs/sdk/crt0.s`, you must simultaneously update `src/emulator/sdcc/sdk.ts` (`MSX_C_HELPERS`) and `src/data/examples.ts` (`REFERENCE_ITEMS`).
+   - **SDK Documentation & Reference Synchronization**: Whenever any new C SDK function or assembly helper is created in `docs/sdk/msx.h`, `docs/sdk/crt0.c`, or `docs/sdk/crt0.s`, you must simultaneously update `src/emulator/sdcc/sdk.ts` (`MSX_C_HELPERS`) and `src/data/examples.ts` (`REFERENCE_ITEMS`).
 
 ## Verification
 
 Before finishing any change:
 - Run `npm run lint` (`tsc --noEmit`).
 - Run `npm run build` (`vite build`) and verify `dist/` includes `index.html`, `.nojekyll`, `webmsx/`, `sdcc/toolchains.json`, and `sdcc/<version>/manifest.json`.
-- If modifying `docs/sdk/crt0.s`, `docs/sdk/msx.h`, or `src/emulator/sdcc/pruner.ts`, verify that C examples compile through all stages (`mcpp`, `sdcc`, `pruner`, `sdasz80`, `sdld`) with exit code `0`.
+- If modifying `docs/sdk/crt0.c`, `docs/sdk/crt0.s`, `docs/sdk/msx.h`, or `src/emulator/sdcc/pruner.ts`, verify that C examples compile through all stages (`mcpp`, `sdcc`, `pruner`, `sdasz80`, `sdld`) with exit code `0`.

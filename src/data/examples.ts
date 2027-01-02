@@ -1352,66 +1352,6 @@ static const uint8_t base_palette[16][3] = {
     { 7, 1, 1 }  /* 15: car bright red */
 };
 
-/* Direct V9938/V9958 16-bit VRAM fill via R#14 */
-static void vdp_fill16(uint16_t addr, uint16_t len, uint8_t val) __naked {
-#pragma save
-#pragma disable_warning 85
-    (void)addr;
-    (void)len;
-    (void)val;
-#pragma restore
-__asm
-    ; __sdcccall(1): HL = addr, DE = len, (sp+2) = val (callee-cleanup)
-    ld   a, d
-    or   e
-    jr   z, 90202$
-    push ix
-    ld   ix, #0
-    add  ix, sp
-    ld   b, 4(ix)               ; B = val
-    pop  ix
-    ld   a, h
-    rlca
-    rlca
-    and  #0x03                  ; A = R#14 bank
-    push af
-    ld   a, h
-    and  #0x3F
-    or   #0x40
-    ld   h, a                   ; H = addr mid | 0x40
-    ld   a, (0x0007)
-    ld   c, a
-    inc  c                      ; C = 0x99
-    pop  af
-    di
-    out  (c), a
-    ld   a, #0x8E               ; R#14 = bank
-    nop
-    out  (c), a
-    out  (c), l
-    nop
-    out  (c), h
-    dec  c                      ; C = 0x98
-90201$:
-    out  (c), b
-    dec  de
-    ld   a, d
-    or   e
-    jr   nz, 90201$
-    inc  c                      ; C = 0x99 (restore R#14 = 0)
-    xor  a
-    out  (c), a
-    ld   a, #0x8E
-    nop
-    out  (c), a
-    ei
-90202$:
-    pop  hl
-    inc  sp
-    jp   (hl)
-__endasm;
-}
-
 /* Write a single V9958 RGB333 palette entry via R#16 and port 0x9A */
 static void vdp_pal_write(uint8_t idx, uint8_t rb, uint8_t g) __naked {
 #pragma save
@@ -1680,9 +1620,9 @@ static void init_car_sprite(void) {
     uint8_t p;
     msx_sprite_mode(SPRITE_16X16_MAG);
     /* Clear all Sprite Mode 2 VRAM tables cleanly across 64KB address space */
-    msx_filvrm(VRAM_SPR_COL,  512, 0x00);
-    msx_filvrm(VRAM_SPR_PAT, 2048, 0x00);
-    msx_filvrm(VRAM_SPR_ATTR, 128, 0x00);
+    msx_vdp_fill16(VRAM_SPR_COL,  512, 0x00);
+    msx_vdp_fill16(VRAM_SPR_PAT, 2048, 0x00);
+    msx_vdp_fill16(VRAM_SPR_ATTR, 128, 0x00);
     /* Planes 2..5 use 0xD4 (hidden when idle); planes 6..31 terminate at Y=0xD8 */
     for (p = 2; p < 2 + NUM_TRAFFIC; p++) {
         msx_vdp_poke((uint16_t)(VRAM_SPR_ATTR + (uint16_t)p * 4), 0xD4);
@@ -2272,11 +2212,11 @@ export const REFERENCE_ITEMS: ReferenceItem[] = [
     mode: 'c',
   },
   {
-    name: 'msx_wrtvrm / msx_vdp_poke / msx_filvrm / msx_wrtvdp',
-    syntax: 'msx_wrtvrm(addr, val); msx_vdp_poke(addr, val); msx_filvrm(addr, len, val); msx_wrtvdp(reg, val);',
+    name: 'msx_wrtvrm / msx_vdp_poke / msx_vdp_fill16 / msx_filvrm / msx_wrtvdp',
+    syntax: 'msx_wrtvrm(addr, val); msx_vdp_poke(addr, val); msx_vdp_fill16(addr, len, val); msx_filvrm(addr, len, val); msx_wrtvdp(reg, val);',
     category: 'C (msx.h)',
-    description: 'Writes to VRAM via BIOS or direct 16-bit V9938/V9958 R#14 banking (msx_vdp_poke avoids 14-bit wrapping in SCREEN 5+), fills VRAM, and writes VDP registers. Use msx_filvrm for BIOS 14-bit VRAM addresses and msx_vdp_poke for direct 16-bit addresses.',
-    snippet: 'msx_vdp_poke(VRAM_SPR_ATTR + 1, x);\nmsx_filvrm(VRAM_SPR_COL, 512, 0x00);\nmsx_wrtvdp(25, 0x02);',
+    description: 'Writes to VRAM via BIOS or direct 16-bit V9938/V9958 R#14 banking, fills VRAM through either direct 16-bit fill or BIOS fill, and writes VDP registers.',
+    snippet: 'msx_vdp_poke(VRAM_SPR_ATTR + 1, x);\nmsx_vdp_fill16(VRAM_SPR_COL, 512, 0x00);\nmsx_wrtvdp(25, 0x02);',
     mode: 'c',
   },
   {
