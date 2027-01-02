@@ -1760,7 +1760,7 @@ export default function App() {
         }`}
       >
         {/* Workspace Toolbar */}
-        <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#1F2430] bg-[#10131A] px-4">
+        <div className="solarized-filter flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#1F2430] bg-[#10131A] px-4">
           <div className="flex min-w-0 items-center gap-3">
             <input
               type="text"
@@ -2038,7 +2038,7 @@ export default function App() {
           >
             {/* Multi-file Tab Bar (C / SDCC projects) */}
             {mode === 'c' && (
-              <div className="flex h-9 shrink-0 items-stretch border-b border-[#1F2430] bg-[#0E1117]">
+              <div className="solarized-filter flex h-9 shrink-0 items-stretch border-b border-[#1F2430] bg-[#0E1117]">
                 <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
                   {projectFiles.map((file) => {
                     const isActive = file.name === activeFile;
@@ -2180,25 +2180,25 @@ export default function App() {
               </div>
             )}
 
-            <div className="flex h-9 shrink-0 items-center justify-between border-b border-[#1F2430] bg-[#10131A] px-4 text-xs text-[#6E7A91]">
-              <div className="flex items-center gap-2 font-mono tabular-nums">
+            <div className="status-bar flex h-9 shrink-0 items-center justify-between border-b border-[#1F2430] bg-[#10131A] px-4 text-xs text-[#6E7A91]">
+              <div className="status-values flex items-center gap-2 font-mono tabular-nums">
                 <span>Ln {cursorPos.line}, Col {cursorPos.col}</span>
-                <span aria-hidden="true" className="text-[#363D4E]">·</span>
+                <span aria-hidden="true" className="status-separator text-[#363D4E]">·</span>
                 <span>{code.split('\n').length} lines</span>
-                <span aria-hidden="true" className="text-[#363D4E]">·</span>
+                <span aria-hidden="true" className="status-separator text-[#363D4E]">·</span>
                 <span>{code.length} bytes</span>
                 {mode === 'c' && projectFiles.length > 1 && (
                   <>
-                    <span aria-hidden="true" className="text-[#363D4E]">·</span>
+                    <span aria-hidden="true" className="status-separator text-[#363D4E]">·</span>
                     <span>{projectFiles.length} files</span>
                   </>
                 )}
               </div>
-              <span className="hidden truncate text-[#566074] sm:inline">
+              <span className="status-hint hidden truncate text-[#566074] sm:inline">
                 Ctrl+Space complete · Ctrl+F find · Drag WebMSX header to move
               </span>
             </div>
-            <div className="min-h-0 flex-1">
+            <div className="solarized-filter min-h-0 flex-1">
               <CodeEditor
                 ref={editorRef}
                 code={code}
