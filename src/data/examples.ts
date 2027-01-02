@@ -1,5 +1,12 @@
 import { ExamplePen, ReferenceItem } from '../types/msx';
 
+function rawSource(strings: TemplateStringsArray, ...values: unknown[]): string {
+  if (values.length > 0) {
+    throw new Error('String interpolation is disabled in example source code');
+  }
+  return String.raw(strings);
+}
+
 export const EXAMPLE_PENS: ExamplePen[] = [
   {
     id: 'star-runner',
@@ -9,7 +16,7 @@ export const EXAMPLE_PENS: ExamplePen[] = [
     screenMode: 'SCREEN 2',
     description: 'Playable sprite dodger in high-resolution graphics with scrolling stars, asteroids, and PSG sound.',
     controls: 'Arrow keys or WASD to move · Space to restart after collision',
-    code: `10 REM === MSXLab Starfield Runner ===
+    code: rawSource`10 REM === MSXLab Starfield Runner ===
 20 SCREEN 2,2 : COLOR 15,1,1 : CLS
 30 ' Define 16x16 Spaceship sprite pattern 0
 40 S0$=""
@@ -77,7 +84,7 @@ export const EXAMPLE_PENS: ExamplePen[] = [
     category: 'Graphics',
     screenMode: 'SCREEN 2',
     description: 'Retro perspective grid, striped amber horizon sun, and geometric skyline drawn with MSX LINE and CIRCLE.',
-    code: `10 REM === Horizon Sunset Scene ===
+    code: rawSource`10 REM === Horizon Sunset Scene ===
 20 SCREEN 2 : COLOR 15,1,1 : CLS
 30 ' Twilight sky gradient bands
 40 LINE (0,0)-(255,34),4,BF
@@ -125,7 +132,7 @@ export const EXAMPLE_PENS: ExamplePen[] = [
     category: 'Graphics',
     screenMode: 'SCREEN 2',
     description: 'Smooth harmonic oscilloscope curves plotted continuously using trigonometric MSX BASIC math.',
-    code: `10 REM === Harmonic Lissajous Plotter ===
+    code: rawSource`10 REM === Harmonic Lissajous Plotter ===
 20 SCREEN 2 : COLOR 15,1,1 : CLS
 30 ' Draw subtle oscilloscope frame
 40 LINE (12,12)-(243,179),4,B
@@ -159,7 +166,7 @@ export const EXAMPLE_PENS: ExamplePen[] = [
     category: 'Audio',
     screenMode: 'SCREEN 2',
     description: 'Three-channel AY-3-8910 chiptune music written in authentic MSX BASIC MML with animated visualizer bars.',
-    code: `10 REM === AY-3-8910 Chiptune Jukebox ===
+    code: rawSource`10 REM === AY-3-8910 Chiptune Jukebox ===
 20 SCREEN 2 : COLOR 15,1,1 : CLS
 30 LINE (16,18)-(239,172),4,B
 40 LOCATE 5,3 : PRINT "AY-3-8910 PSG PLAYER"
@@ -194,7 +201,7 @@ export const EXAMPLE_PENS: ExamplePen[] = [
     category: 'Graphics',
     screenMode: 'SCREEN 2',
     description: 'Classic MSX fractal renderer plotting the Mandelbrot set across the 16-color TMS9918A palette.',
-    code: `10 REM === Mandelbrot Fractal ===
+    code: rawSource`10 REM === Mandelbrot Fractal ===
 20 SCREEN 2 : COLOR 15,1,1 : CLS
 30 ' Tip: Switch Speed to Max for instant render!
 40 FOR PY=0 TO 191 STEP 2
@@ -223,7 +230,7 @@ export const EXAMPLE_PENS: ExamplePen[] = [
     screenMode: 'SCREEN 2',
     description: 'Classic paddle-and-ball arcade game with colorful bricks, score counter, and responsive sound effects.',
     controls: 'Left/Right arrow keys or A/D to move paddle',
-    code: `10 REM === MSX Brick Breaker ===
+    code: rawSource`10 REM === MSX Brick Breaker ===
 20 SCREEN 2 : COLOR 15,1,1 : CLS
 30 DIM B(5,8)
 40 FOR R=0 TO 4
@@ -276,7 +283,7 @@ export const EXAMPLE_PENS: ExamplePen[] = [
     category: 'Starter',
     screenMode: 'SCREEN 0',
     description: 'Clean starter program showcasing interactive INPUT, text positioning, and all 16 TMS9918A colors.',
-    code: `10 REM === Welcome to MSXLab ===
+    code: rawSource`10 REM === Welcome to MSXLab ===
 20 SCREEN 0 : COLOR 15,4,4 : CLS
 30 LOCATE 8,3 : PRINT "WELCOME TO MSX BASIC"
 40 LOCATE 8,4 : PRINT "--------------------"
@@ -299,7 +306,7 @@ export const EXAMPLE_PENS: ExamplePen[] = [
     category: 'Assembly',
     screenMode: 'BIOS / ROM',
     description: 'Real Z80 assembly using MSX1 BIOS calls (CLS, CHPUT, POSIT, BEEP) and exportable as a 16KB .ROM cartridge.',
-    code: `; === MSXLab Z80 Assembly Demo ===
+    code: rawSource`; === MSXLab Z80 Assembly Demo ===
 ; Assembles to real Z80 machine code & exportable .ROM!
 
         ORG 0x4000
@@ -363,7 +370,7 @@ HINT:
     category: 'C (SDCC)',
     screenMode: 'SCREEN 1',
     description: 'Compiles pure C into a real 16KB MSX .ROM cartridge right in your browser using SDCC 4.6.0 WebAssembly.',
-    code: `#include <stdint.h>
+    code: rawSource`#include <stdint.h>
 #include "msx.h"
 
 static const char *BANNER = "MSXLAB C CARTRIDGE";
@@ -415,7 +422,7 @@ void main(void) {
     screenMode: 'SCREEN 1',
     description: 'Multi-file 60fps C game (main.c, game.h/c, audio.h/c) compiled to Z80 ROM using direct VRAM writes, PSG sound effects, and joystick input.',
     controls: 'Arrow keys to move ship · Space to restart',
-    code: `#include <stdint.h>
+    code: rawSource`#include <stdint.h>
 #include "msx.h"
 #include "game.h"
 #include "audio.h"
@@ -457,7 +464,7 @@ void main(void) {
     files: [
       {
         name: 'main.c',
-        content: `#include <stdint.h>
+        content: rawSource`#include <stdint.h>
 #include "msx.h"
 #include "game.h"
 #include "audio.h"
@@ -499,7 +506,7 @@ void main(void) {
       },
       {
         name: 'game.h',
-        content: `#ifndef GAME_H
+        content: rawSource`#ifndef GAME_H
 #define GAME_H
 
 #include <stdint.h>
@@ -525,7 +532,7 @@ uint8_t game_step(GameState *g);
       },
       {
         name: 'game.c',
-        content: `#include <stdint.h>
+        content: rawSource`#include <stdint.h>
 #include "msx.h"
 #include "game.h"
 #include "audio.h"
@@ -597,7 +604,7 @@ uint8_t game_step(GameState *g) {
       },
       {
         name: 'audio.h',
-        content: `#ifndef AUDIO_H
+        content: rawSource`#ifndef AUDIO_H
 #define AUDIO_H
 
 #include <stdint.h>
@@ -609,7 +616,7 @@ void play_tick(uint8_t period, uint8_t vol);
       },
       {
         name: 'audio.c',
-        content: `#include <stdint.h>
+        content: rawSource`#include <stdint.h>
 #include "msx.h"
 #include "audio.h"
 
@@ -631,7 +638,7 @@ void play_tick(uint8_t period, uint8_t vol) {
     screenMode: 'SCREEN 1',
     description: 'Hardware 16×16 sprites with redefined border tiles, software AABB hit detection (exact colliding sprite & X/Y), and MSX1 5th-sprite scanline monitor.',
     controls: 'Arrow keys to move ship · Line up 5 sprites horizontally to trigger 5S',
-    code: `#include <stdint.h>
+    code: rawSource`#include <stdint.h>
 #include "msx.h"
 
 #define NAMETABLE   0x1800
@@ -840,7 +847,7 @@ void main(void) {
     screenMode: 'SCREEN 1',
     description: 'Mixes C with inline Z80 assembly that busy-waits on TMS9918A S#0 bit 5 to change the border color at the collision Y-offset, then uses an H.TIMI VBLANK hook (msx_vblank_set) to restore the border color at VBLANK.',
     controls: 'Arrow keys: move white sprite · I/J/K/L: move yellow sprite',
-    code: `#include <stdint.h>
+    code: rawSource`#include <stdint.h>
 #include "msx.h"
 
 /* Solid 16x16 sprites so the very top overlapping pixel fires VDP S#0 bit 5 */
@@ -1030,7 +1037,7 @@ void main(void) {
     screenMode: 'SCREEN 1',
     description: 'Hooks the MSX BIOS H.TIMI (0xFD9F) VBLANK interrupt using msx_vblank_set() to run either a C callback (background counter + PSG arpeggio) or a raw Z80 assembly callback (counter + border cycling).',
     controls: '1: C callback · 2: Z80 ASM callback · 0 or Space: disable hook',
-    code: `#include <stdint.h>
+    code: rawSource`#include <stdint.h>
 #include "msx.h"
 
 /* Shared counters updated inside H.TIMI (volatile so main() re-reads RAM) */
@@ -1195,7 +1202,7 @@ void main(void) {
     machine: 'MSX2P',
     description: 'Fake 3D OutRun-style road in MSX2+ SCREEN 5 (256x212, 16 colors). A Z80 raster loop updates V9958 horizontal scroll registers R#26 (8px coarse) and R#27 (0-7px fine) per scanline via S#2 HR/VR polling, while palette cycling drives forward motion with zero VRAM redraws.',
     controls: 'Left / Right arrows or Joystick: bend the road',
-    code: `#include <stdint.h>
+    code: rawSource`#include <stdint.h>
 #include <stdarg.h>
 #include "msx.h"
 
